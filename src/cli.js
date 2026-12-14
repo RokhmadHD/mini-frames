@@ -174,6 +174,7 @@ const argv = await yargs(hideBin(process.argv))
     .option('no-video', { type: 'boolean', default: false, description: 'Only dump PNG frames' })
     .option('props', { type: 'string', description: 'JSON props for parametric composition' })
     .option('captions', { type: 'string', description: 'Burn an SRT/VTT file over the video' })
+    .option('resume', { type: 'boolean', default: false, description: 'Reuse PNG frames already rendered in <output>/frames' })
   )
   .command('still [composition]', 'Render a single frame to PNG', y => y
     .positional('composition', { type: 'string', default: 'basic' })
@@ -289,8 +290,9 @@ if (argv._[0] === 'render') {
   const mode = compPath ? 'png' : argv.mode;
   const workers = compPath ? argv.workers : 0;
 
-  await renderComposition(comp, outputDir, {
+  const result = await renderComposition(comp, outputDir, {
     mp4: !argv.noVideo,
+    resume: argv.resume,
     mode,
     name: argv.name,
     presetName: argv.preset,
@@ -305,6 +307,9 @@ if (argv._[0] === 'render') {
     }
   });
   process.stdout.write('\n');
+  if (argv.resume && result && result.rendered != null) {
+    console.log(`resume: ${result.rendered} frame(s) rendered, ${result.reused} reused`);
+  }
   process.exit(0);
 }
 

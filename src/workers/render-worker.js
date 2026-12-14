@@ -7,9 +7,13 @@ import { drawFrame, frameTime } from '../core/renderer.js';
 import { Composition } from '../core/types.js';
 
 const {
-  compPath, framesDir, start, end,
+  compPath, framesDir, frames,
   width, height, fps, duration, backgroundColor, total
 } = workerData;
+
+const list = Array.isArray(frames) && frames.length
+  ? frames
+  : Array.from({ length: Math.max(0, workerData.end - workerData.start + 1) }, (_, k) => workerData.start + k);
 
 async function main() {
   const mod = await import(pathToFileURL(compPath).href);
@@ -33,7 +37,7 @@ async function main() {
   const canvas = createCanvas(width, height);
   const ctx = canvas.getContext('2d');
 
-  for (let i = start; i <= end; i++) {
+  for (const i of list) {
     await drawFrame(ctx, comp, frameTime(i, total));
     const buf = canvas.toBuffer('image/png');
     await fs.writeFile(join(framesDir, `frame_${String(i).padStart(5, '0')}.png`), buf);

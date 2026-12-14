@@ -78,24 +78,68 @@ export async function renderSheet(comp, count, outPath, options = {}) {
   return outPath;
 }
 
-/** Render a PNG sequence to a directory. */
-export async function renderPNGSequence(comp, framesDir, options = {}) {
-  const { startFrame = 0, endFrame = comp.totalFrames - 1, onProgress } = options;
+const framePath = (dir, i) => join(dir, `frame_${String(i).padStart(5, '0')}.png`);
+
+/** [start..end] as an array (inclusive). */
+const rangeArray = (start, end) => Array.from({ length: Math.max(0, end - start + 1) }, (_, k) => start + k);
+
+/** Frame files in [start..end] that don't exist (or are empty) yet. */
+async function missingFrames(framesDir, start, end) {
+  const all = rangeArray(start, end);
+  const present = await Promise.all(all.map(async (i) => {
+    const st = await fs.stat(framePath(framesDir, i)).catch(() => null);
+    return st && st.size > 0;
+  }));
+  return all.filter((_, k) => !present[k]);
+}
+
+/**
+ * Frame-cache manifest: a reused frames dir is only valid when the composition
+ * geometry and source file are unchanged.
+ */
+async function prepareFrames(framesDir, comp, info, resume) {
   await fs.mkdir(framesDir, { recursive: true });
+  const manifestPath = join(framesDir, 'manifest.json');
+  const stamp = JSON.stringify(info);
+  let old = null;
+  try { old = JSON.parse(await fs.readFile(manifestPath, 'utf8')); } catch { /* first run */ }
+
+  const compatible = old !== null && JSON.stringify(old) === stamp;
+  if (resume && old !== null && !compatible) {
+    // Stale frames from a different composition/size: drop them.
+    const files = await fs.readdir(framesDir).catch(() => []);
+    await Promise.all(files.filter((f) => f.endsWith('.png')).map((f) => fs.rm(join(framesDir, f), { force: true })));
+  }
+  if (!compatible) await fs.writeFile(manifestPath, stamp);
+  return compatible;
+}
+
+/** Render a PNG sequence to a directory. Existing frames are kept when `skipExisting`. */
+export async function renderPNGSequence(comp, framesDir, options = {}) {
+  const { startFrame = 0, endFrame = comp.totalFrames - 1, onProgress, skipExisting = false, frames } = options;
+  await fs.mkdir(framesDir, { recursive: true });
+  const list = frames || rangeArray(startFrame, endFrame);
   const canvas = createCanvas(comp.width, comp.height);
   const ctx = canvas.getContext('2d');
   const total = comp.totalFrames;
-  let done = 0;
-  const count = endFrame - startFrame + 1;
+  let done = 0, rendered = 0;
 
-  for (let i = startFrame; i <= endFrame; i++) {
+  for (const i of list) {
+    const file = framePath(framesDir, i);
+    if (skipExisting) {
+      const st = await fs.stat(file).catch(() => null);
+      if (st && st.size > 0) {
+        done++;
+        if (onProgress) onProgress(done, list.length);
+        continue;
+      }
+    }
     await drawFrame(ctx, comp, frameTime(i, total));
-    const buf = canvas.toBuffer('image/png');
-    await fs.writeFile(join(framesDir, `frame_${String(i).padStart(5, '0')}.png`), buf);
-    done++;
-    if (onProgress) onProgress(done, count);
+    await fs.writeFile(file, canvas.toBuffer('image/png'));
+    done++; rendered++;
+    if (onProgress) onProgress(done, list.length);
   }
-  return { framesDir, startNumber: startFrame, count };
+  return { framesDir, startNumber: list[0] ?? startFrame, count: list.length, rendered };
 }
 
 /** Build ffmpeg encode args from a preset. */
@@ -178,10 +222,12 @@ export function renderPipe(comp, outPath, options = {}) {
 
 /** Render using a worker pool to PNG frames, then encode. */
 export async function renderWorkers(comp, compPath, outPath, options = {}) {
-  const { preset, workers = Math.max(1, os.cpus().length - 1), framesDir, onProgress, startFrame = 0, endFrame = comp.totalFrames - 1 } = options;
+  const { workers = Math.max(1, os.cpus().length - 1), framesDir, onProgress, startFrame = 0, endFrame = comp.totalFrames - 1, frames } = options;
   await fs.mkdir(framesDir, { recursive: true });
   const total = comp.totalFrames;
-  const count = endFrame - startFrame + 1;
+  const list = frames || rangeArray(startFrame, endFrame);
+  const count = list.length;
+  if (!count) return { framesDir, startNumber: startFrame, count: 0, rendered: 0 };
   const n = Math.min(workers, count);
   const per = Math.ceil(count / n);
   let completed = 0;
@@ -189,15 +235,14 @@ export async function renderWorkers(comp, compPath, outPath, options = {}) {
 
   const jobs = [];
   for (let w = 0; w < n; w++) {
-    const start = startFrame + w * per;
-    const end = Math.min(endFrame, start + per - 1);
-    if (start > end) break;
+    const chunk = list.slice(w * per, (w + 1) * per);
+    if (!chunk.length) break;
     jobs.push(new Promise((resolve, reject) => {
       const worker = new Worker(workerFile, {
         workerData: {
           compPath,
           framesDir,
-          start, end,
+          frames: chunk,
           width: comp.width, height: comp.height,
           fps: comp.fps, duration: comp.duration,
           backgroundColor: comp.backgroundColor,
@@ -217,7 +262,7 @@ export async function renderWorkers(comp, compPath, outPath, options = {}) {
     }));
   }
   await Promise.all(jobs);
-  return { framesDir, startNumber: startFrame, count };
+  return { framesDir, startNumber: list[0] ?? startFrame, count, rendered: count };
 }
 
 /** Mux audio tracks into an already-encoded video. */
@@ -248,7 +293,8 @@ export function muxAudio(videoPath, outPath, audio) {
 export async function renderComposition(comp, outputDir, options = {}) {
   const {
     mp4 = true, mode = 'pipe', name, framesName = 'frames', dumpFrames = false,
-    presetName = 'youtube', workers = 0, crf, onProgress, compPath, startFrame, endFrame
+    presetName = 'youtube', workers = 0, crf, onProgress, compPath, startFrame, endFrame,
+    resume = false,
   } = options;
 
   const preset = { ...getPreset(presetName) };
@@ -257,27 +303,59 @@ export async function renderComposition(comp, outputDir, options = {}) {
   const mp4Name = name || `output.${ext}`;
   await fs.mkdir(outputDir, { recursive: true });
 
-  let videoPath = null;
   const total = comp.totalFrames;
   const s = startFrame ?? 0;
   const e = endFrame ?? total - 1;
 
   if (!mp4) {
     const framesDir = join(outputDir, framesName);
-    const r = await renderPNGSequence(comp, framesDir, { startFrame: s, endFrame: e, onProgress });
-    return { framesDir, videoPath: null };
+    const r = await renderPNGSequence(comp, framesDir, { startFrame: s, endFrame: e, onProgress, skipExisting: resume });
+    return { framesDir, videoPath: null, rendered: r.rendered, reused: r.count - r.rendered };
+  }
+
+  // Resume mode always goes through the PNG frame cache so a partial render can
+  // be picked up where it stopped.
+  if (resume) {
+    const framesDir = join(outputDir, framesName);
+    const stat = await fs.stat(compPath || '').catch(() => null);
+    const compatible = await prepareFrames(framesDir, comp, {
+      width: comp.width, height: comp.height, fps: comp.fps, duration: comp.duration,
+      start: s, end: e,
+      comp: compPath || 'builtin',
+      mtime: stat ? Math.round(stat.mtimeMs) : 0,
+      captions: comp.captions?.src || null,
+    }, true);
+
+    const pending = compatible ? await missingFrames(framesDir, s, e) : rangeArray(s, e);
+    const videoPath = join(outputDir, mp4Name);
+    if (pending.length) {
+      if (workers > 1 && compPath) {
+        await renderWorkers(comp, compPath, null, { framesDir, onProgress, startFrame: s, endFrame: e, frames: pending });
+      } else {
+        await renderPNGSequence(comp, framesDir, { frames: pending, onProgress });
+      }
+    }
+    await encodeFromPNG(framesDir, videoPath, comp.fps, preset, { startNumber: s, count: e - s + 1 });
+    return finish(videoPath, comp, outputDir, { rendered: pending.length, reused: e - s + 1 - pending.length });
   }
 
   if (workers > 1) {
     const framesDir = join(outputDir, framesName);
-    const r = await renderWorkers(comp, compPath, null, { preset, workers, framesDir, onProgress, startFrame: s, endFrame: e });
-    videoPath = join(outputDir, mp4Name);
+    await prepareFrames(framesDir, comp, {
+      width: comp.width, height: comp.height, fps: comp.fps, duration: comp.duration,
+      start: s, end: e,
+      comp: compPath || 'builtin',
+      mtime: 0,
+      captions: comp.captions?.src || null,
+    }, false);
+    await renderWorkers(comp, compPath, null, { framesDir, onProgress, startFrame: s, endFrame: e });
+    const videoPath = join(outputDir, mp4Name);
     await encodeFromPNG(framesDir, videoPath, comp.fps, preset, { startNumber: s, count: e - s + 1 });
     return finish(videoPath, comp, outputDir);
   }
 
   if (mode === 'pipe') {
-    videoPath = join(outputDir, mp4Name);
+    const videoPath = join(outputDir, mp4Name);
     const framesDir = dumpFrames ? join(outputDir, framesName) : undefined;
     await renderPipe(comp, videoPath, { preset, onProgress, startFrame: s, endFrame: e, framesDir });
     return finish(videoPath, comp, outputDir);
@@ -285,17 +363,17 @@ export async function renderComposition(comp, outputDir, options = {}) {
 
   // png mode
   const framesDir = join(outputDir, framesName);
-  await renderPNGSequence(comp, framesDir, { startFrame: s, endFrame: e, onProgress });
-  videoPath = join(outputDir, mp4Name);
+  const r = await renderPNGSequence(comp, framesDir, { startFrame: s, endFrame: e, onProgress, skipExisting: resume });
+  const videoPath = join(outputDir, mp4Name);
   await encodeFromPNG(framesDir, videoPath, comp.fps, preset, { startNumber: s, count: e - s + 1 });
-  return finish(videoPath, comp, outputDir);
+  return finish(videoPath, comp, outputDir, { rendered: r.rendered, reused: r.count - r.rendered });
 }
 
-async function finish(videoPath, comp, outputDir) {
+async function finish(videoPath, comp, outputDir, counts = {}) {
   if (comp.audio && comp.audio.length) {
     const muxed = videoPath.replace(/(\.[^.]+)$/, '_audio$1');
     await muxAudio(videoPath, muxed, comp.audio);
-    return { videoPath: muxed, framesDir: null };
+    return { videoPath: muxed, framesDir: null, ...counts };
   }
-  return { videoPath, framesDir: null };
+  return { videoPath, framesDir: null, ...counts };
 }

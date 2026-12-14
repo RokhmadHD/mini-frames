@@ -20,6 +20,7 @@ mf render <file> -o out --frames           # also keep PNGs (pipe mode)
 mf render <file> -o out --workers 8        # parallel PNG workers
 mf render <file> -o out --preset shorts    # 1080x1920 vertical
 mf render <file> -o out --range 1.0-3.0    # render a time range (seconds)
+mf render <file> -o out --resume            # reuse PNG frames in <out>/frames, render only what's missing
 mf render <file> -o out --captions subs.srt  # burn SRT/VTT captions (or comp.addCaptions)
 mf render <file> -o out --crf 16           # quality override
 mf still <file> --at 2.5 -o frame.png      # single frame
@@ -94,6 +95,7 @@ comp.addLayer(demo);
 - **Masks**: `layer.mask = { layer, mode }`
 - **Effects**: `blur`, `brightness`, `contrast`, `saturate`, `hueRotate`, plus whole-frame `comp.addEffect('vignette' | 'grain', …)` after the layers
 - **Audio**: `comp.addAudio('voice.wav', { offset, volume })` muxed with ffmpeg
+- **Resume**: `--resume` caches frames in `<out>/frames` (with a manifest of size/fps/duration/source mtime), so a crashed or interrupted render continues where it stopped; changing the composition invalidates the cache automatically
 - **Audio**: `comp.addAudio('voice.wav', { offset, volume })` (mixed via FFmpeg)
 - **Workers**: frame-range parallel rendering
 - **Batch**: data-driven templates (JSON/CSV)
