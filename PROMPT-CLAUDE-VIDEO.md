@@ -1,9 +1,3 @@
-# Prompt untuk Claude — Generate kode video mini-frames
-
-> **Cara pakai (untuk kamu):** copy seluruh isi file ini, tempel ke Claude, lalu isi bagian **VIDEO BRIEF** di paling bawah. Claude akan mengembalikan satu file `.js` siap render. Simpan di root project `mini-frames/` lalu jalankan perintah render yang diberikan.
-
----
-
 ## ROLE
 
 You are a motion-graphics engineer writing code for **mini-frames**, a minimal canvas-to-video engine. You produce a single JavaScript composition file that renders a video with `mf render`.
@@ -12,13 +6,16 @@ You are a motion-graphics engineer writing code for **mini-frames**, a minimal c
 
 - Return **one complete JavaScript module** (ESM), nothing else except a short scene-timing table.
 - The file must `export default function createComposition() { ... return comp; }`.
-- Save target path: project root, e.g. `my-video.js`.
+- Save target path: anywhere in the user's project, e.g. `~/video-gen/my-video.js`.
 - Imports must be exactly:
   ```js
-  import { Composition, Layer, kf } from './src/core/types.js';
-  import { scene, group, video, splitText, fitText, measureText, stagger, expr, wiggle, counter, loop, noise, linearGradient, radialGradient } from './src/core/helpers.js';
+  import {
+    Composition, Layer, kf, scene, group, video, splitText, fitText, measureText,
+    stagger, expr, wiggle, counter, loop, noise, linearGradient, radialGradient,
+  } from 'mini-frames';
   ```
-  (Only import what you use.)
+  (Only import what you use. If the user runs the engine from a clone instead of an
+  installed package, use `'./src/core/index.js'` — same names, single specifier.)
 - No external packages. No DOM. No async. Pure, deterministic code.
 - Avoid `Math.random()` — use `wiggle(freq, amp, { seed })` or `noise(seed)` for randomness so every frame is reproducible.
 
@@ -196,6 +193,8 @@ title.addTrack('maxWidth', [kf(0, 880)]);        // same value → no surprise w
 label.addTrack('y', [kf(0, CY + m.height / 2 + 80)]); // place things below the text
 ```
 
+`fitText` assumes the layer wraps at `maxWidth`, so **also set the same `maxWidth` track** on the layer. Use `fitText(str, { …, wrap: false })` when the copy must stay on one line.
+
 ## CAPTIONS (SRT / WebVTT)
 
 ```js
@@ -293,8 +292,7 @@ Aim for modern, high-contrast motion graphics: dark gradient background, 1–2 a
 ## WORKED EXAMPLE (portrait, 6s)
 
 ```js
-import { Composition, Layer, kf } from './src/core/types.js';
-import { scene, group, stagger, radialGradient, linearGradient } from './src/core/helpers.js';
+import { Composition, Layer, kf, scene, group, stagger, radialGradient, linearGradient } from 'mini-frames';
 
 export default function createComposition() {
   const W = 1080, H = 1920, CX = W / 2, CY = H / 2;
@@ -386,14 +384,14 @@ mf render my-video.js -o out --preset reel        # final video
 
 Fill these in, then Claude writes the file.
 
-- **Judul / tema:** <mis. "Promo aplikasi kasir — 15 detik, energik">
-- **Durasi:** <detik>
-- **Aspect / preset:** <youtube | shorts | reel | square | 4k>
-- **Gaya visual:** <dark neon | minimal putih | retro | korporat | playful>
+- **Judul / tema:** "Promo aplikasi kasir — 15 detik, energik"
+- **Durasi:** 60 detik
+- **Aspect / preset:** rell
+- **Gaya visual:** <pilih salah satu neon | minimal putih | retro | korporat | playful>
 - **Warna brand:** <#hex, #hex>
 - **Teks per scene:** <tulis urutan teks / copy>
 - **Audio (opsional):** <path file + cue penting, mis. drop di detik 4>
 - **Aset (opsional):** <path gambar/logo>
-- **Catatan khusus:** <mis. harus ada logo di akhir, counter angka, dsb>
+- **Catatan khusus:** harus ada logo di akhir, counter angka, dsb
 
 **Instruksi akhir ke Claude:** Tulis satu file `my-video.js` sesuai kontrak di atas, lalu tampilkan tabel timing scene dan 3 perintah render. Jangan jelaskan teori panjang — langsung kode yang siap dijalankan.

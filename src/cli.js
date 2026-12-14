@@ -2,7 +2,8 @@
 import yargs from 'yargs';
 import { hideBin } from 'yargs/helpers';
 import { fileURLToPath, pathToFileURL } from 'url';
-import { dirname, join, resolve } from 'path';
+import { dirname, join, resolve, extname } from 'path';
+import { homedir } from 'os';
 import { promises as fs, existsSync, readdirSync } from 'fs';
 import { Composition, Layer, Track, Keyframe, Easing, kf } from './core/types.js';
 import { LayerFactory } from './core/primitives.js';
@@ -113,9 +114,17 @@ function examplePath(name) {
   return existsSync(p) ? p : null;
 }
 
+/** Expand `~/…` and add `.js` when the extension is missing. */
+function resolveFile(input) {
+  const p = input.startsWith('~/') ? join(homedir(), input.slice(2)) : input;
+  if (existsSync(p)) return resolve(p);
+  if (!extname(p) && existsSync(`${p}.js`)) return resolve(`${p}.js`);
+  return resolve(p);
+}
+
 async function loadComposition(input, props) {
   if (examples[input]) return examples[input]();
-  const filepath = examplePath(input) || resolve(input);
+  const filepath = examplePath(input) || resolveFile(input);
   try {
     const mod = await import(`file://${filepath}?t=${Date.now()}`);
     if (mod.createComposition && typeof mod.createComposition === 'function') return mod.createComposition(props);
@@ -213,7 +222,7 @@ const argv = await yargs(hideBin(process.argv))
 async function loadProps(str) { return str ? JSON.parse(str) : undefined; }
 
 function applyCaptions(comp, argv) {
-  if (argv.captions) comp.addCaptions(resolve(argv.captions));
+  if (argv.captions) comp.addCaptions(resolveFile(argv.captions));
   return comp;
 }
 
@@ -240,8 +249,9 @@ if (argv._[0] === 'list') {
 
 if (argv._[0] === 'init') {
   const name = argv.name;
-  const content = `import { Composition, Layer, Keyframe, kf } from './src/core/types.js';
-import { stagger, expr, wiggle, counter, linearGradient } from './src/core/helpers.js';
+  // `mini-frames` resolves both when installed as a dependency and inside the
+  // repo itself (Node package self-reference), so generated files are portable.
+  const content = `import { Composition, Layer, kf, stagger, expr, wiggle, counter, linearGradient } from 'mini-frames';
 
 export default function createComposition() {
   const comp = new Composition({
@@ -285,7 +295,7 @@ if (argv._[0] === 'render') {
 
   const [s, e] = rangeToFrames(argv.range, comp);
   const outputDir = resolve(argv.output);
-  const compPath = isFilePath(argv.composition) && argv.workers > 1 ? resolve(argv.composition) : null;
+  const compPath = isFilePath(argv.composition) && argv.workers > 1 ? resolveFile(argv.composition) : null;
 
   const mode = compPath ? 'png' : argv.mode;
   const workers = compPath ? argv.workers : 0;

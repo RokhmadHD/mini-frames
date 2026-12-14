@@ -10,6 +10,36 @@ npm link        # optional: makes `mf` available globally
 
 Requires Node 18+. `ffmpeg-static` ships the encoder — no system FFmpeg needed.
 
+## Use it outside this repo
+
+The package exposes its public API, so compositions can live anywhere
+(`~/video-gen/vid.js`) instead of inside `examples/`.
+
+```bash
+# once: make the engine available globally
+cd /path/to/mini-frames && npm install && npm link
+
+# anywhere else
+mkdir -p ~/video-gen && cd ~/video-gen
+npm link mini-frames          # imports resolve from node_modules
+mf init vid                   # writes vid.js importing from 'mini-frames'
+mf render vid.js -o out --preset reel
+```
+
+Every composition imports the package name:
+
+```js
+import { Composition, Layer, kf, scene, fitText, stagger, linearGradient } from 'mini-frames';
+```
+
+- `mf <cmd> <file>` accepts relative paths, `~/…`, and a missing `.js` extension.
+- Image/video/audio paths inside a composition resolve from the **current working directory**, not from the composition file.
+- `--workers` re-imports the composition inside worker threads, so the project’s `node_modules` is used there too.
+- No global install needed either: `node /path/to/mini-frames/src/cli.js render ~/video-gen/vid.js -o out`.
+- Without `npm link`, `npm install /path/to/mini-frames` (or `npm install github:RokhmadHD/mini-frames`) works the same way.
+
+Library API (no CLI): `import { renderComposition, renderStill } from 'mini-frames'` — the `.` export maps to `src/core/index.js`.
+
 ## Commands
 ```bash
 mf list                                   # examples + presets

@@ -1,0 +1,21 @@
+// Public API for using mini-frames as a library:
+//   import { Composition, kf, scene, renderComposition } from 'mini-frames';
+export {
+  Composition, Layer, Group, Track, Keyframe, Camera, Easing, kf, videoLayer,
+} from './types.js';
+
+export {
+  scene, group, video, splitText, fitText, measureText, stagger,
+  expr, wiggle, noise, counter, loop, mix,
+  linearGradient, radialGradient, applyCamera,
+} from './helpers.js';
+
+export {
+  renderComposition, renderStill, renderSheet, renderPNGSequence,
+  renderWorkers, renderPipe, encodeFromPNG, muxAudio, drawFrame, frameTime,
+} from './renderer.js';
+
+export { Primitives, LayerRenderer, clearImageCache } from './primitives.js';
+export { PRESETS, getPreset } from './presets.js';
+export { parseCaptions, ensureCaptions, activeCue, drawCaption } from './captions.js';
+export { ensureVideoFrames, videoFrameAt, clearVideoCache } from './media.js';

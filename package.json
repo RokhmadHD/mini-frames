@@ -1,12 +1,29 @@
 {
   "name": "mini-frames",
   "version": "0.1.0",
+  "description": "Minimal HTML/JS -> Canvas -> MP4 motion engine: layers, keyframes, scenes, camera, masks, ffmpeg",
   "type": "module",
+  "license": "MIT",
   "bin": { "mf": "./src/cli.js" },
+  "exports": {
+    ".": "./src/core/index.js",
+    "./core/*": "./src/core/*",
+    "./presets": "./src/core/presets.js"
+  },
+  "files": [
+    "src",
+    "examples",
+    "assets",
+    "README.md",
+    "PROMPT-CLAUDE-VIDEO.md",
+    "LICENSE"
+  ],
+  "engines": { "node": ">=18" },
   "scripts": {
     "dev": "node --watch src/cli.js",
     "build": "node src/cli.js render examples/basic.composition.js -o output/basic"
   },
+  "keywords": ["canvas", "video", "mp4", "motion-graphics", "ffmpeg", "animation"],
   "dependencies": {
     "@napi-rs/canvas": "^0.1.65",
     "ffmpeg-static": "^5.2.0",

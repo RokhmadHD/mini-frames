@@ -130,16 +130,19 @@ export function fitText(str, options = {}) {
     min = 12,
     lineHeight = 1.2,
     step = 2,
+    wrap = true, // false = keep one line and shrink until it fits maxWidth
   } = options;
 
   const { size, prefix, family } = parseFont(font);
   const make = (px) => `${prefix ? `${prefix} ` : ''}${px}px ${family}`;
   let px = size;
 
-  // Content with explicit line breaks keeps them; otherwise wrap at maxWidth.
+  // `wrap: true` keeps the layer's maxWidth wrapping (pass the same maxWidth to
+  // the layer); `wrap: false` forces a single line that fits the box.
   while (px > min) {
-    const m = measureText(str, make(px), { maxWidth, lineHeight });
-    if (m.width <= maxWidth && m.height <= maxHeight) break;
+    const m = measureText(str, make(px), wrap ? { maxWidth, lineHeight } : { lineHeight });
+    const fitsWidth = wrap || m.width <= maxWidth;
+    if (fitsWidth && m.height <= maxHeight) break;
     px -= step;
   }
   return make(Math.max(min, px));
