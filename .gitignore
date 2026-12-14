@@ -7,6 +7,7 @@ output2/
 *.mp4
 *.webm
 *.mov
+!assets/clip.mp4
 
 # scratch
 check.png

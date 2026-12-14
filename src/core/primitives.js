@@ -1,5 +1,6 @@
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { Track } from './types.js';
+import { ensureVideoFrames, videoFrameAt } from './media.js';
 
 /**
  * Images are decoded once and reused for every frame (napi-rs loadImage is
@@ -18,6 +19,35 @@ function loadImageCached(src) {
   return entry;
 }
 export function clearImageCache() { imageCache.clear(); }
+
+/**
+ * Film grain: four deterministic noise frames generated at the composition
+ * size (a single drawImage per frame instead of tiling a small texture).
+ */
+const grainTiles = new Map();
+function grainTile(width, height, index = 0) {
+  const i = ((index % 4) + 4) % 4;
+  const key = `${width}x${height}:${i}`;
+  if (grainTiles.has(key)) return grainTiles.get(key);
+  const c = createCanvas(width, height);
+  const g = c.getContext('2d');
+  const img = g.createImageData(width, height);
+  let s = (i + 1) * 0x9e3779b9;
+  const rnd = () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+  for (let p = 0; p < img.data.length; p += 4) {
+    const v = 128 + Math.round((rnd() - 0.5) * 255);
+    img.data[p] = v;
+    img.data[p + 1] = v;
+    img.data[p + 2] = v;
+    img.data[p + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  grainTiles.set(key, c);
+  return c;
+}
 
 /** Rounded-rect path helper shared by rect/image drawing. */
 function roundedPath(ctx, x, y, w, h, radius) {
@@ -282,6 +312,59 @@ export class Primitives {
     ctx.restore();
   }
 
+  /**
+   * Video frame: extracted JPEGs indexed by clip-local seconds. The clip only
+   * decodes on the first frame, and the frame sequence is cached on disk.
+   */
+  static async drawVideo(ctx, style, layer, t) {
+    const v = layer && layer.video;
+    if (!v) return;
+    const dur = layer._compDuration || 1;
+    const winStart = layer.start != null ? layer.start : (layer.startT ?? 0) * dur;
+    const local = Math.max(0, t * dur - winStart);
+    const seq = await ensureVideoFrames({ src: v.src, fps: v.fps, width: v.scale, trim: v.trim });
+    const frame = videoFrameAt(seq, local * (v.speed ?? 1));
+    if (!frame) return;
+    await Primitives.drawImage(ctx, { ...style, src: frame });
+  }
+
+  /** Whole-frame post effects (vignette, grain) applied once per frame. */
+  static frameEffects(ctx, comp, t) {
+    const w = comp.width, h = comp.height;
+    const frame = Math.round(t * comp.duration * comp.fps);
+    for (const e of comp.effects || []) {
+      this.postEffect(ctx, e, w, h, t, frame);
+    }
+  }
+
+  /** Shared implementation for layer-level and composition-level effects. */
+  static postEffect(ctx, e, width, height, t, frame = 0) {
+    if (e.type === 'vignette') {
+      const strength = resolveParam(e.params?.strength ?? 0.6, t);
+      const g = ctx.createRadialGradient(
+        width / 2, height / 2, Math.min(width, height) * 0.3,
+        width / 2, height / 2, Math.max(width, height) * 0.75
+      );
+      g.addColorStop(0, 'rgba(0,0,0,0)');
+      g.addColorStop(1, `rgba(0,0,0,${strength})`);
+      ctx.save();
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, width, height);
+      ctx.restore();
+      return;
+    }
+    if (e.type === 'grain') {
+      const amount = resolveParam(e.params?.amount ?? 0.08, t);
+      const tile = grainTile(width, height, frame);
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, amount));
+      ctx.globalCompositeOperation = 'overlay';
+      ctx.drawImage(tile, 0, 0);
+      ctx.restore();
+    }
+  }
+
   static drawPath(ctx, style, bounds) {
     const { path, fill, stroke, strokeWidth = 1, x = 0, y = 0 } = style;
     if (!path) return;
@@ -403,6 +486,7 @@ export class LayerRenderer {
       case 'ellipse': Primitives.drawEllipse(ctx, style, bounds); break;
       case 'text': Primitives.drawText(ctx, style, bounds); break;
       case 'image': await Primitives.drawImage(ctx, style); break;
+      case 'video': await Primitives.drawVideo(ctx, style, layer, t); break;
       case 'path': Primitives.drawPath(ctx, style, bounds); break;
     }
     ctx.restore();
@@ -436,20 +520,7 @@ export class LayerRenderer {
   /** Simple post effects that draw over the whole frame. */
   static postEffects(ctx, layer, width, height, t) {
     for (const e of layer.effects || []) {
-      if (e.type === 'vignette') {
-        const strength = resolveParam(e.params?.strength ?? 0.6, t);
-        const g = ctx.createRadialGradient(
-          width / 2, height / 2, Math.min(width, height) * 0.3,
-          width / 2, height / 2, Math.max(width, height) * 0.75
-        );
-        g.addColorStop(0, 'rgba(0,0,0,0)');
-        g.addColorStop(1, `rgba(0,0,0,${strength})`);
-        ctx.save();
-        ctx.globalCompositeOperation = 'source-over';
-        ctx.fillStyle = g;
-        ctx.fillRect(0, 0, width, height);
-        ctx.restore();
-      }
+      if (e.type === 'vignette' || e.type === 'grain') Primitives.postEffect(ctx, e, width, height, t);
     }
   }
 }

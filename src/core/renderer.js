@@ -6,7 +6,7 @@ import { Worker } from 'worker_threads';
 import os from 'os';
 import { fileURLToPath } from 'url';
 import { applyCamera } from './helpers.js';
-import { LayerRenderer } from './primitives.js';
+import { LayerRenderer, Primitives } from './primitives.js';
 import { getPreset } from './presets.js';
 import { ensureCaptions, activeCue, drawCaption } from './captions.js';
 import './fonts.js';
@@ -33,6 +33,9 @@ export async function drawFrame(ctx, comp, t) {
     await LayerRenderer.render(ctx, layer, style, width, height, t);
     ctx.restore();
   }
+
+  // Composition-level post pass: vignette/grain over the whole frame.
+  if (comp.effects && comp.effects.length) Primitives.frameEffects(ctx, comp, t);
 
   // Captions are burned in last, in screen space (not affected by the camera).
   if (comp.captions) {

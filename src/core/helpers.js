@@ -1,4 +1,4 @@
-import { Keyframe, Group, Layer, kf } from './types.js';
+import { Keyframe, Group, Layer, kf, videoLayer } from './types.js';
 import { createCanvas } from '@napi-rs/canvas';
 import './fonts.js';
 
@@ -87,6 +87,16 @@ function measureCtx() {
   if (!_measureCtx) _measureCtx = createCanvas(8, 8).getContext('2d');
   return _measureCtx;
 }
+
+/**
+ * Video layer (not added to the composition). Frames are extracted once with
+ * ffmpeg and cached, so the clip can be reused in several layers for free.
+ *
+ * const clip = video('assets/broll.mp4', { x: 0, y: 0, w: W, h: H, start: 2, end: 5 });
+ * comp.addLayer(clip);
+ */
+/** Video layer shorthand (see videoLayer): `video('clip.mp4', { w, h, start, end })`. */
+export const video = videoLayer;
 
 /**
  * Split a line of text into one layer per word (or character), laid out as if

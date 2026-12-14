@@ -16,7 +16,7 @@ You are a motion-graphics engineer writing code for **mini-frames**, a minimal c
 - Imports must be exactly:
   ```js
   import { Composition, Layer, kf } from './src/core/types.js';
-  import { scene, group, splitText, stagger, expr, wiggle, counter, loop, noise, linearGradient, radialGradient } from './src/core/helpers.js';
+  import { scene, group, video, splitText, stagger, expr, wiggle, counter, loop, noise, linearGradient, radialGradient } from './src/core/helpers.js';
   ```
   (Only import what you use.)
 - No external packages. No DOM. No async. Pure, deterministic code.
@@ -121,6 +121,18 @@ Use `objectFit: 'cover'` + `radius` for thumbnails/photos; images are decoded on
 ### path
 `path` = array of commands `[['M',x,y], ['L',x,y], ['Q',cx,cy,x,y], ['C',x1,y1,x2,y2,x,y], ['Z']]`, plus `x, y, fill, stroke, strokeWidth, dash`.
 
+### video
+Video is not a `type` track — use `comp.addVideo()` for a top-level clip or the `video()` helper to nest one in a group/scene:
+
+```js
+comp.addVideo('assets/broll.mp4', { w: W, h: H, objectFit: 'cover', opacity: 0.7, depth: 0 });
+
+const card = group('card', [], { x: CX, y: CY });
+card.add(video('assets/broll.mp4', { x: 160, y: 700, w: 760, h: 480, radius: 32, trim: 1.2, speed: 1.6 }));
+```
+`w, h, x, y, trim` (seconds into the clip), `speed`, `objectFit`, `radius`, `opacity`, `depth`, `start`/`end` (window in seconds).
+Frames are extracted once with ffmpeg into the OS temp dir and cached, so the same clip can be reused by several layers for free. Compose the video timing to the clip length — past the end the last frame holds.
+
 ## COLORS, GRADIENTS, SHADOW, DASH
 
 - Color: `{ r, g, b, a }` (r/g/b 0–255, a 0–1) or CSS string `'#ff5f6d'`.
@@ -224,6 +236,14 @@ target.mask = { layer: mask, mode: 'alpha' }; // mask layer need not be added to
 | `sepia` | `{ amount }` |
 | `hueRotate` | `{ deg }` |
 | `vignette` | `{ strength }` 0–1 |
+| `grain` | `{ amount }` 0–1 |
+
+Whole-frame versions (recommended — drawn once after all layers, before captions):
+
+```js
+comp.addEffect('vignette', { strength: 0.55 });
+comp.addEffect('grain', { amount: 0.05 });   // temporal noise; costs bitrate, keep it subtle
+```
 
 ## AUDIO (optional)
 

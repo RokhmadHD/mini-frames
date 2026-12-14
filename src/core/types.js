@@ -247,6 +247,31 @@ export class Camera {
   }
 }
 
+/**
+ * Build a video layer without adding it to a composition (so it can be nested
+ * in a group/scene). Frames are extracted once by the renderer and cached.
+ */
+export function videoLayer(src, options = {}) {
+  const {
+    name,
+    x = 0, y = 0, w, h,
+    trim = 0, speed = 1, start, end, local = false, fps,
+    objectFit = 'cover', radius = 0, opacity = 1, depth = 1, scale,
+  } = options;
+
+  const layer = new Layer(name || 'video', [], { opacity, depth });
+  layer.video = { src, trim, speed, fps, scale: scale || w || 0 };
+  layer.addTrack('type', [kf(0, 'video')]);
+  layer.addTrack('x', [kf(0, x)]);
+  layer.addTrack('y', [kf(0, y)]);
+  if (w != null) layer.addTrack('w', [kf(0, w)]);
+  if (h != null) layer.addTrack('h', [kf(0, h)]);
+  layer.addTrack('objectFit', [kf(0, objectFit)]);
+  if (radius) layer.addTrack('radius', [kf(0, radius)]);
+  if (start != null) layer.at(start, end, { local });
+  return layer;
+}
+
 /** Composition = timeline + settings */
 export class Composition {
   constructor(options = {}) {
@@ -259,6 +284,7 @@ export class Composition {
     this._camera = null;
     this.audio = [];      // [{src, offset, volume}]
     this.captions = null;
+    this.effects = [];    // composition-level effects (grain, vignette) applied to the whole frame
   }
 
   addLayer(layer) {
@@ -270,6 +296,7 @@ export class Composition {
       };
       layer.children.forEach(stamp);
     }
+    if (layer.video && !layer.video.fps) layer.video.fps = this.fps;
     this.layers.push(layer);
     return layer;
   }
@@ -287,6 +314,22 @@ export class Composition {
 
   addCaptions(src, options = {}) {
     this.captions = { src, ...options };
+    return this;
+  }
+
+  /**
+   * Add a video clip. Frames are extracted once with ffmpeg at the composition
+   * fps and cached in the OS temp dir, then drawn like an image layer.
+   *
+   * comp.addVideo('clip.mp4', { w, h, x, y, start: 1, end: 4, trim: 2, speed: 1 })
+   */
+  addVideo(src, options = {}) {
+    return this.addLayer(videoLayer(src, options));
+  }
+
+  /** Composition-level post effect: `grain`, `vignette`. */
+  addEffect(type, params = {}) {
+    this.effects.push({ type, params });
     return this;
   }
 

@@ -84,6 +84,7 @@ comp.addLayer(demo);
 - **Text wrap**: `maxWidth` + `lineHeight`; hard `\n` breaks honoured; block stays centered on `y` with `baseline: 'middle'`
 - **Fonts**: generic families (`system-ui`, `sans-serif`, `ui-monospace`, `serif`, `Arial`, …) are aliased to installed fonts at startup (`src/core/fonts.js`)
 - **Images**: `objectFit: 'fill' | 'cover' | 'contain'`, `radius` (rounded clip), decoded once and cached across frames
+- **Video**: `comp.addVideo('clip.mp4', { w, h, trim, speed, start, end, objectFit, radius })` or nested `video('clip.mp4', …)` — frames extracted once with ffmpeg into the OS temp dir, then drawn like an image layer
 - **Easing**: 20+ (quad/cubic/quart/expo/back/bounce/spring)
 - **Gradients**: `linearGradient(stops, angle)`, `radialGradient(stops, {cx,cy,r0,r1})`
 - **Shadow & dash**: `shadow:{blur,color,x,y}`, `dash:[...]` / `dash:{pattern,offset}`
@@ -91,7 +92,8 @@ comp.addLayer(demo);
 - **Stagger**: `stagger(layers, prop, keyframes, {each, from})`
 - **Camera + parallax**: `comp.camera()`, `layer.depth` (0 = locked to screen)
 - **Masks**: `layer.mask = { layer, mode }`
-- **Effects**: `blur`, `brightness`, `contrast`, `saturate`, `hueRotate`, `vignette`
+- **Effects**: `blur`, `brightness`, `contrast`, `saturate`, `hueRotate`, plus whole-frame `comp.addEffect('vignette' | 'grain', …)` after the layers
+- **Audio**: `comp.addAudio('voice.wav', { offset, volume })` muxed with ffmpeg
 - **Audio**: `comp.addAudio('voice.wav', { offset, volume })` (mixed via FFmpeg)
 - **Workers**: frame-range parallel rendering
 - **Batch**: data-driven templates (JSON/CSV)
@@ -100,6 +102,7 @@ comp.addLayer(demo);
 `examples/text-portrait.composition.js` — 1080×1920 kinetic typography
 `examples/scenes.composition.js` — scene windows, groups, image cover/radius
 `examples/captions.composition.js` + `sample.srt` — splitText + burned-in captions
+`examples/video.composition.js` + `assets/clip.mp4` — video layers, film grain, vignette
 `examples/features.composition.js` — camera, gradient, mask, blur, expressions
 `examples/explainer.composition.js` — 60s portrait explainer (7 scenes)
 `examples/quote.js` + `quotes.json` — parametric quote cards for `mf batch`
