@@ -1,4 +1,5 @@
 import { Keyframe, Group, Layer, kf, videoLayer } from './types.js';
+import { Primitives } from './primitives.js';
 import { createCanvas } from '@napi-rs/canvas';
 import './fonts.js';
 
@@ -86,6 +87,62 @@ let _measureCtx = null;
 function measureCtx() {
   if (!_measureCtx) _measureCtx = createCanvas(8, 8).getContext('2d');
   return _measureCtx;
+}
+
+/** Parse a CSS font shorthand into its size (px) and the rest. */
+function parseFont(font) {
+  const m = /(\d+(?:\.\d+)?)px\s*(.*)$/.exec(font);
+  if (!m) return { size: 24, prefix: '', family: 'system-ui, sans-serif' };
+  return { size: Number(m[1]), prefix: font.slice(0, m.index).trim(), family: m[2] };
+}
+
+/**
+ * Measure text with the engine's wrapping rules (same as the renderer).
+ * measureText('judul panjang', '900 110px system-ui', { maxWidth: 900 })
+ * → { width, height, lines, lineHeight, size }
+ */
+export function measureText(str, font = '400 48px system-ui, sans-serif', options = {}) {
+  const { maxWidth, lineHeight = 1.2 } = options;
+  const ctx = measureCtx();
+  ctx.font = font;
+  const { size } = parseFont(font);
+  const lines = maxWidth
+    ? Primitives.wrapText(ctx, String(str), maxWidth)
+    : String(str).split('\n');
+  const width = Math.max(0, ...lines.map((l) => ctx.measureText(l).width));
+  const lh = size * lineHeight;
+  return { width, height: lines.length * lh, lines, lineHeight: lh, size };
+}
+
+/**
+ * Shrink a font until the text fits the given box, keeping weight + family.
+ * Long headlines then never overflow a vertical frame.
+ *
+ * const font = fitText('CARA BIKIN VIDEO DENGAN KODE', {
+ *   font: '900 120px system-ui, sans-serif', maxWidth: 880, maxHeight: 400,
+ * });
+ */
+export function fitText(str, options = {}) {
+  const {
+    font = '900 96px system-ui, sans-serif',
+    maxWidth = 900,
+    maxHeight = Infinity,
+    min = 12,
+    lineHeight = 1.2,
+    step = 2,
+  } = options;
+
+  const { size, prefix, family } = parseFont(font);
+  const make = (px) => `${prefix ? `${prefix} ` : ''}${px}px ${family}`;
+  let px = size;
+
+  // Content with explicit line breaks keeps them; otherwise wrap at maxWidth.
+  while (px > min) {
+    const m = measureText(str, make(px), { maxWidth, lineHeight });
+    if (m.width <= maxWidth && m.height <= maxHeight) break;
+    px -= step;
+  }
+  return make(Math.max(min, px));
 }
 
 /**

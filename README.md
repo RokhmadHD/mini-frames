@@ -80,6 +80,7 @@ comp.addLayer(demo);
 - **Layers**: rect, circle, ellipse, text, image, path
 - **Scenes/groups**: `scene()` time windows, `group()` nesting, layer transform + opacity inherited by children
 - **Text split**: `splitText(str, { by: 'word' | 'char', font, x, y, gap, fill })` → one layer per word/char, laid out as one line, ready for `stagger`
+- **Text fit**: `fitText(str, { font, maxWidth, maxHeight })` returns a font string that never overflows; `measureText(str, font, { maxWidth })` returns `{ width, height, lines, size }`
 - **Captions**: `comp.addCaptions('subs.srt', { font, fill, background, bottom, maxWidth })` or `--captions subs.srt` — SRT/VTT burned in at render time (screen space)
 - **Tracks**: x, y, scale/scaleX/scaleY, rotation, opacity, plus any draw property
 - **Text wrap**: `maxWidth` + `lineHeight`; hard `\n` breaks honoured; block stays centered on `y` with `baseline: 'middle'`
@@ -105,6 +106,7 @@ comp.addLayer(demo);
 `examples/scenes.composition.js` — scene windows, groups, image cover/radius
 `examples/captions.composition.js` + `sample.srt` — splitText + burned-in captions
 `examples/video.composition.js` + `assets/clip.mp4` — video layers, film grain, vignette
+`examples/fittext.composition.js` — auto-fitted headlines with measured line count
 `examples/features.composition.js` — camera, gradient, mask, blur, expressions
 `examples/explainer.composition.js` — 60s portrait explainer (7 scenes)
 `examples/quote.js` + `quotes.json` — parametric quote cards for `mf batch`
