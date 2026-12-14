@@ -1,0 +1,108 @@
+# mini-frames
+
+Minimal **HTML/JS → Canvas → MP4** motion engine. Layers + keyframes + easing, rendered with `@napi-rs/canvas`, encoded with FFmpeg.
+
+## Install
+```bash
+npm install
+npm link        # optional: makes `mf` available globally
+```
+
+Requires Node 18+. `ffmpeg-static` ships the encoder — no system FFmpeg needed.
+
+## Commands
+```bash
+mf list                                   # examples + presets
+mf render <name|file> -o out               # pipe: render straight into ffmpeg
+mf render scenes -o out                    # example shorthand (examples/scenes.composition.js)
+mf render <file> -o out --mode png         # dump PNG frames first
+mf render <file> -o out --frames           # also keep PNGs (pipe mode)
+mf render <file> -o out --workers 8        # parallel PNG workers
+mf render <file> -o out --preset shorts    # 1080x1920 vertical
+mf render <file> -o out --range 1.0-3.0    # render a time range (seconds)
+mf render <file> -o out --crf 16           # quality override
+mf still <file> --at 2.5 -o frame.png      # single frame
+mf sheet <file> --count 12 -o sheet.png    # contact sheet
+mf batch <file> --data rows.json -o out    # one video per data row
+mf init my-video                           # scaffold composition
+```
+
+## Presets
+`youtube` `1080p` `4k` `shorts` `tiktok` `reel` `square` `gif` `webm-alpha` `prores-4444`
+
+## Composition basics
+```js
+import { Composition, Layer, kf } from './src/core/types.js';
+import { scene, group, stagger, expr, wiggle, counter, linearGradient } from './src/core/helpers.js';
+
+const comp = new Composition({ width: 1080, height: 1920, fps: 30, duration: 7 });
+
+const title = new Layer('title');
+title.addTrack('type', [kf(0, 'text')]);
+title.addTrack('text', [kf(0, 'HELLO')]);
+title.addTrack('font', [kf(0, '900 160px system-ui, sans-serif')]);
+title.addTrack('fill', [kf(0, linearGradient([[0, '#fff'], [1, '#ffc371']], 90))]);
+title.addTrack('x', [kf(0, 540)]);
+title.addTrack('y', [kf(0, 700)]);
+title.addTrack('align', [kf(0, 'center')]);
+title.addTrack('opacity', [kf(0, 0), kf(0.3, 1, 'easeOutExpo')]);
+title.addTrack('scale', [kf(0, 0.5), kf(0.3, 1, 'easeOutBack')]);
+title.addEffect('blur', { radius: [kf(0, 16), kf(0.3, 0)] });
+comp.addLayer(title);
+export default () => comp;
+```
+
+Keyframe `time` is **normalized 0–1** across the whole composition.
+
+## Scenes, groups, time windows
+
+`scene()` wraps layers in a group with a time window in **seconds**; children animate
+in local 0–1 space, so each scene can be authored without knowing the total duration.
+Scenes never overlap by accident — no opacity bookkeeping needed.
+
+```js
+const intro = scene('intro', [title, subtitle], { start: 0, end: 4 });
+const demo  = scene('demo',  [card, screenshot],  { start: 4, end: 8, local: false });
+comp.addLayer(intro);
+comp.addLayer(demo);
+```
+
+- `scene(name, children, { start, end, local = true, ...layerOptions })`
+- `group(name, children, options)` — same, but no time window (persistent).
+- Group transform: `x`/`y` is the anchor, `rotation`/`scale` pivot around it; `opacity`, `blendMode`, `effects` apply to all children.
+- `layer.at(startSec, endSec, { local: true })` — window on a single layer.
+- Outside its window a layer renders nothing (`getStyle` returns `null`), and `local: true` remaps the window to 0–1 for its tracks.
+
+
+## Features
+- **Layers**: rect, circle, ellipse, text, image, path
+- **Scenes/groups**: `scene()` time windows, `group()` nesting, layer transform + opacity inherited by children
+- **Tracks**: x, y, scale/scaleX/scaleY, rotation, opacity, plus any draw property
+- **Text wrap**: `maxWidth` + `lineHeight`; hard `\n` breaks honoured; block stays centered on `y` with `baseline: 'middle'`
+- **Fonts**: generic families (`system-ui`, `sans-serif`, `ui-monospace`, `serif`, `Arial`, …) are aliased to installed fonts at startup (`src/core/fonts.js`)
+- **Images**: `objectFit: 'fill' | 'cover' | 'contain'`, `radius` (rounded clip), decoded once and cached across frames
+- **Easing**: 20+ (quad/cubic/quart/expo/back/bounce/spring)
+- **Gradients**: `linearGradient(stops, angle)`, `radialGradient(stops, {cx,cy,r0,r1})`
+- **Shadow & dash**: `shadow:{blur,color,x,y}`, `dash:[...]` / `dash:{pattern,offset}`
+- **Expressions**: `addExpr(prop, expr(t => ...))`, `wiggle`, `counter`, `loop`, `noise`
+- **Stagger**: `stagger(layers, prop, keyframes, {each, from})`
+- **Camera + parallax**: `comp.camera()`, `layer.depth` (0 = locked to screen)
+- **Masks**: `layer.mask = { layer, mode }`
+- **Effects**: `blur`, `brightness`, `contrast`, `saturate`, `hueRotate`, `vignette`
+- **Audio**: `comp.addAudio('voice.wav', { offset, volume })` (mixed via FFmpeg)
+- **Workers**: frame-range parallel rendering
+- **Batch**: data-driven templates (JSON/CSV)
+
+## Examples
+`examples/text-portrait.composition.js` — 1080×1920 kinetic typography
+`examples/scenes.composition.js` — scene windows, groups, image cover/radius
+`examples/features.composition.js` — camera, gradient, mask, blur, expressions
+`examples/explainer.composition.js` — 60s portrait explainer (7 scenes)
+`examples/quote.js` + `quotes.json` — parametric quote cards for `mf batch`
+
+`PROMPT-CLAUDE-VIDEO.md` is a ready-to-paste prompt that makes an LLM write a
+composition file for this engine.
+
+## License
+
+MIT © RokhmadHD

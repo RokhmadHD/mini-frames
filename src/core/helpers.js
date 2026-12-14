@@ -1,0 +1,139 @@
+import { Keyframe, Group } from './types.js';
+
+/** Deterministic hashed noise in [-1, 1] */
+function hash(n) {
+  let x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return (x - Math.floor(x)) * 2 - 1;
+}
+
+/** Smooth seeded noise sampled at integer steps, lerped between */
+export function noise(seed = 0) {
+  return (t) => {
+    const i = Math.floor(t);
+    const f = t - i;
+    const s = f * f * (3 - 2 * f); // smoothstep
+    const a = hash(i + seed * 13.37);
+    const b = hash(i + 1 + seed * 13.37);
+    return a + (b - a) * s;
+  };
+}
+
+/** Procedural expression track value: expr(t => ...) */
+export function expr(fn) {
+  return fn;
+}
+
+/** Smooth random wiggle around 0. wiggle(freq, amp, {seed}) -> (t) => value */
+export function wiggle(freq = 1, amp = 10, options = {}) {
+  const no = noise(options.seed ?? 0);
+  return (t) => no(t * freq) * amp;
+}
+
+/** Linear counter from -> to over t (0-1), with optional rounding */
+export function counter(from = 0, to = 1, options = {}) {
+  const { round = null, prefix = '', suffix = '' } = options;
+  return (t) => {
+    let v = from + (to - from) * t;
+    if (round !== null) v = Math.round(v / round) * round;
+    return typeof from === 'number' && round === null ? v : v;
+  };
+}
+
+/** Ping-pong / loop remap of t into 0-1 */
+export function loop(mode = 'pingpong') {
+  return (t) => {
+    const tt = ((t % 1) + 1) % 1;
+    if (mode === 'pingpong') return tt < 0.5 ? tt * 2 : (1 - tt) * 2;
+    return tt;
+  };
+}
+
+/** ease t helper reused in expressions */
+export const mix = (a, b, t) => a + (b - a) * t;
+
+/**
+ * Apply the same keyframe track to many layers with a time offset.
+ * stagger(layers, 'opacity', [kf(0,0), kf(0.3,1)], { each: 0.08, from: 'start' })
+ * `each` is in normalized timeline units (0-1 across the composition).
+ */
+export function stagger(layers, property, keyframes, options = {}) {
+  const { each = 0.08, from = 'start', seed = 0 } = options;
+  const order = [...layers];
+  if (from === 'center') {
+    const mid = (order.length - 1) / 2;
+    order.sort((a, b) => Math.abs(order.indexOf(a) - mid) - Math.abs(order.indexOf(b) - mid));
+  } else if (from === 'end') {
+    order.reverse();
+  } else if (from === 'random') {
+    // deterministic shuffle — same composition always renders identical frames
+    shuffleSeeded(order, seed);
+  }
+  const rank = new Map();
+  order.forEach((layer, i) => rank.set(layer, i));
+  layers.forEach((layer, i) => {
+    const offset = rank.get(layer) * each;
+    const shifted = keyframes.map(k => new Keyframe(
+      k.time + offset, k.value, k.easing
+    ));
+    layer.addTrack(property, shifted);
+  });
+  return layers;
+}
+
+/** Deterministic in-place Fisher-Yates shuffle. */
+function shuffleSeeded(arr, seed = 0) {
+  let a = (seed >>> 0) + 0x9e3779b9;
+  const rnd = () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+/**
+ * Group layers: one shared transform (anchor = x/y), opacity, blend and effects.
+ * group('card', [box, label], { x: 540, y: 900, rotation: 0.1 })
+ */
+export function group(name, children = [], options = {}) {
+  return new Group(name, children, options);
+}
+
+/**
+ * Scene = group with a time window in seconds. Children animate in local 0-1
+ * space, so scene tracks can be authored without knowing the total duration.
+ * scene('intro', [title, sub], { start: 0, end: 4 })
+ */
+export function scene(name, children = [], options = {}) {
+  const { start, end, local = true, ...rest } = options;
+  return new Group(name, children, {
+    ...rest,
+    start,
+    end,
+    timeMode: local ? 'local' : (rest.timeMode ?? 'global'),
+  });
+}
+
+/** Apply a camera transform to a ctx; depth scales pan/zoom/rotation. */
+export function applyCamera(ctx, cam, width, height, depth = 1) {
+  if (!cam) return;
+  if (depth === 0) return;
+  const zoom = 1 + ((cam.zoom ?? 1) - 1) * depth;
+  const px = (cam.x ?? 0) * depth;
+  const py = (cam.y ?? 0) * depth;
+  const rot = (cam.rotation ?? 0) * depth;
+  ctx.translate(width / 2, height / 2);
+  if (rot) ctx.rotate(rot);
+  ctx.scale(zoom, zoom);
+  ctx.translate(-width / 2 - px, -height / 2 - py);
+}
+
+/** Gradient descriptors (serializable, interpolatable-safe) */
+export const linearGradient = (stops, angle = 0) => ({ kind: 'linear', stops, angle });
+export const radialGradient = (stops, options = {}) => ({ kind: 'radial', stops, ...options });

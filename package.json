@@ -1,0 +1,16 @@
+{
+  "name": "mini-frames",
+  "version": "0.1.0",
+  "type": "module",
+  "bin": { "mf": "./src/cli.js" },
+  "scripts": {
+    "dev": "node --watch src/cli.js",
+    "build": "node src/cli.js render examples/basic.composition.js -o output/basic"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "^0.1.65",
+    "ffmpeg-static": "^5.2.0",
+    "yargs": "^17.7.2"
+  },
+  "devDependencies": {}
+}

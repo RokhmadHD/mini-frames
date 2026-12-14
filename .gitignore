@@ -1,0 +1,14 @@
+node_modules/
+
+# render output
+out/
+output/
+output2/
+*.mp4
+*.webm
+*.mov
+
+# scratch
+check.png
+sheet.png
+.DS_Store
