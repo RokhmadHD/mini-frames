@@ -173,6 +173,7 @@ const argv = await yargs(hideBin(process.argv))
     .option('crf', { type: 'number', description: 'Override quality (lower = better)' })
     .option('no-video', { type: 'boolean', default: false, description: 'Only dump PNG frames' })
     .option('props', { type: 'string', description: 'JSON props for parametric composition' })
+    .option('captions', { type: 'string', description: 'Burn an SRT/VTT file over the video' })
   )
   .command('still [composition]', 'Render a single frame to PNG', y => y
     .positional('composition', { type: 'string', default: 'basic' })
@@ -182,6 +183,7 @@ const argv = await yargs(hideBin(process.argv))
     .option('height', { alias: 'h', type: 'number' })
     .option('preset', { alias: 'p', type: 'string' })
     .option('props', { type: 'string' })
+    .option('captions', { type: 'string', description: 'Burn an SRT/VTT file over the frame' })
   )
   .command('sheet [composition]', 'Render a contact sheet of thumbnails', y => y
     .positional('composition', { type: 'string', default: 'basic' })
@@ -189,6 +191,7 @@ const argv = await yargs(hideBin(process.argv))
     .option('cols', { type: 'number', default: 4 })
     .option('output', { alias: 'o', type: 'string', default: 'sheet.png' })
     .option('props', { type: 'string' })
+    .option('captions', { type: 'string', description: 'Burn an SRT/VTT file' })
   )
   .command('batch [composition]', 'Render one video per data row (JSON/CSV)', y => y
     .positional('composition', { type: 'string', required: true, description: 'Template composition file' })
@@ -207,6 +210,11 @@ const argv = await yargs(hideBin(process.argv))
   .parse();
 
 async function loadProps(str) { return str ? JSON.parse(str) : undefined; }
+
+function applyCaptions(comp, argv) {
+  if (argv.captions) comp.addCaptions(resolve(argv.captions));
+  return comp;
+}
 
 if (argv._[0] === 'list') {
   console.log('Examples:');
@@ -267,7 +275,7 @@ export default function createComposition() {
 
 if (argv._[0] === 'render') {
   const props = await loadProps(argv.props);
-  const comp = await loadComposition(argv.composition, props);
+  const comp = applyCaptions(await loadComposition(argv.composition, props), argv);
   if (argv.width) comp.width = argv.width;
   if (argv.height) comp.height = argv.height;
   if (argv.fps) comp.fps = argv.fps;
@@ -302,7 +310,7 @@ if (argv._[0] === 'render') {
 
 if (argv._[0] === 'still') {
   const props = await loadProps(argv.props);
-  const comp = await loadComposition(argv.composition, props);
+  const comp = applyCaptions(await loadComposition(argv.composition, props), argv);
   if (argv.preset) applyPreset(comp, argv.preset, argv);
   if (argv.width) comp.width = argv.width;
   if (argv.height) comp.height = argv.height;
@@ -315,7 +323,7 @@ if (argv._[0] === 'still') {
 
 if (argv._[0] === 'sheet') {
   const props = await loadProps(argv.props);
-  const comp = await loadComposition(argv.composition, props);
+  const comp = applyCaptions(await loadComposition(argv.composition, props), argv);
   const out = resolve(argv.output);
   await renderSheet(comp, argv.count, out, { cols: argv.cols });
   console.log(out);

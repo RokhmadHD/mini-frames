@@ -20,6 +20,7 @@ mf render <file> -o out --frames           # also keep PNGs (pipe mode)
 mf render <file> -o out --workers 8        # parallel PNG workers
 mf render <file> -o out --preset shorts    # 1080x1920 vertical
 mf render <file> -o out --range 1.0-3.0    # render a time range (seconds)
+mf render <file> -o out --captions subs.srt  # burn SRT/VTT captions (or comp.addCaptions)
 mf render <file> -o out --crf 16           # quality override
 mf still <file> --at 2.5 -o frame.png      # single frame
 mf sheet <file> --count 12 -o sheet.png    # contact sheet
@@ -77,6 +78,8 @@ comp.addLayer(demo);
 ## Features
 - **Layers**: rect, circle, ellipse, text, image, path
 - **Scenes/groups**: `scene()` time windows, `group()` nesting, layer transform + opacity inherited by children
+- **Text split**: `splitText(str, { by: 'word' | 'char', font, x, y, gap, fill })` → one layer per word/char, laid out as one line, ready for `stagger`
+- **Captions**: `comp.addCaptions('subs.srt', { font, fill, background, bottom, maxWidth })` or `--captions subs.srt` — SRT/VTT burned in at render time (screen space)
 - **Tracks**: x, y, scale/scaleX/scaleY, rotation, opacity, plus any draw property
 - **Text wrap**: `maxWidth` + `lineHeight`; hard `\n` breaks honoured; block stays centered on `y` with `baseline: 'middle'`
 - **Fonts**: generic families (`system-ui`, `sans-serif`, `ui-monospace`, `serif`, `Arial`, …) are aliased to installed fonts at startup (`src/core/fonts.js`)
@@ -96,6 +99,7 @@ comp.addLayer(demo);
 ## Examples
 `examples/text-portrait.composition.js` — 1080×1920 kinetic typography
 `examples/scenes.composition.js` — scene windows, groups, image cover/radius
+`examples/captions.composition.js` + `sample.srt` — splitText + burned-in captions
 `examples/features.composition.js` — camera, gradient, mask, blur, expressions
 `examples/explainer.composition.js` — 60s portrait explainer (7 scenes)
 `examples/quote.js` + `quotes.json` — parametric quote cards for `mf batch`

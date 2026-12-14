@@ -1,0 +1,11 @@
+1
+00:00:00,400 --> 00:00:02,200
+Video itu cuma kode.
+
+2
+00:00:02,400 --> 00:00:04,400
+Satu file, tiga scene, satu render.
+
+3
+00:00:04,600 --> 00:00:06,000
+Caption pun ikut terbakar.

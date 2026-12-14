@@ -8,6 +8,7 @@ import { fileURLToPath } from 'url';
 import { applyCamera } from './helpers.js';
 import { LayerRenderer } from './primitives.js';
 import { getPreset } from './presets.js';
+import { ensureCaptions, activeCue, drawCaption } from './captions.js';
 import './fonts.js';
 
 const __dirname = join(fileURLToPath(import.meta.url), '..');
@@ -31,6 +32,13 @@ export async function drawFrame(ctx, comp, t) {
     if (cam) applyCamera(ctx, cam, width, height, layer.depth ?? 1);
     await LayerRenderer.render(ctx, layer, style, width, height, t);
     ctx.restore();
+  }
+
+  // Captions are burned in last, in screen space (not affected by the camera).
+  if (comp.captions) {
+    const cap = await ensureCaptions(comp);
+    const cue = activeCue(cap.cues, t * comp.duration);
+    if (cue) drawCaption(ctx, cue, comp, cap);
   }
 }
 

@@ -1,4 +1,6 @@
-import { Keyframe, Group } from './types.js';
+import { Keyframe, Group, Layer, kf } from './types.js';
+import { createCanvas } from '@napi-rs/canvas';
+import './fonts.js';
 
 /** Deterministic hashed noise in [-1, 1] */
 function hash(n) {
@@ -80,8 +82,84 @@ export function stagger(layers, property, keyframes, options = {}) {
   return layers;
 }
 
-/** Deterministic in-place Fisher-Yates shuffle. */
-function shuffleSeeded(arr, seed = 0) {
+let _measureCtx = null;
+function measureCtx() {
+  if (!_measureCtx) _measureCtx = createCanvas(8, 8).getContext('2d');
+  return _measureCtx;
+}
+
+/**
+ * Split a line of text into one layer per word (or character), laid out as if
+ * it were a single string. Returns the layers (not added to the comp) so you
+ * can stagger them:
+ *
+ * const parts = splitText('TERIMA KASIH', {
+ *   font: '900 110px system-ui, sans-serif', x: CX, y: CY, gap: 26,
+ * });
+ * stagger(parts, 'opacity', [kf(0, 0), kf(0.3, 1, 'easeOutExpo')], { each: 0.04 });
+ */
+export function splitText(str, options = {}) {
+  const {
+    by = 'word',
+    font = '900 96px system-ui, sans-serif',
+    x = 0,
+    y = 0,
+    fill = { r: 240, g: 244, b: 255 },
+    gap,
+    align = 'center',
+    lineHeight = 1.2,
+    depth = 0.8,
+    prefix = 'part',
+    uppercase = false,
+    baseline = 'middle',
+  } = options;
+
+  const text = uppercase ? String(str).toUpperCase() : String(str);
+  const ctx = measureCtx();
+  ctx.font = font;
+  const size = parseFloat((/(\d+(?:\.\d+)?)px/.exec(font) || [0, 24])[1]) || 24;
+  const lineH = size * lineHeight;
+  const spaceW = ctx.measureText(' ').width;
+  const gapW = gap != null ? gap : (by === 'word' ? spaceW : 0);
+
+  const rawLines = text.split('\n');
+  const blockH = rawLines.length * lineH;
+  const layers = [];
+  let index = 0;
+
+  rawLines.forEach((line, li) => {
+    const tokens = by === 'char'
+      ? [...line]
+      : line.split(/\s+/).filter(Boolean);
+    const widths = tokens.map((tok) => (tok === ' ' ? spaceW : ctx.measureText(tok).width));
+    const total = widths.reduce((a, b) => a + b, 0) + gapW * Math.max(0, tokens.length - 1);
+    let cursor = align === 'center' ? x - total / 2
+      : align === 'right' ? x - total
+        : x;
+    const lineY = y - (blockH - lineH) / 2 + li * lineH;
+
+    tokens.forEach((tok, i) => {
+      const w = widths[i];
+      if (tok.trim() !== '') {
+        const l = new Layer(`${prefix}-${index++}`, [], { depth });
+        l.addTrack('type', [kf(0, 'text')]);
+        l.addTrack('text', [kf(0, tok)]);
+        l.addTrack('font', [kf(0, font)]);
+        l.addTrack('fill', [kf(0, fill)]);
+        l.addTrack('align', [kf(0, 'center')]);
+        l.addTrack('baseline', [kf(0, baseline)]);
+        l.addTrack('x', [kf(0, cursor + w / 2)]);
+        l.addTrack('y', [kf(0, lineY)]);
+        layers.push(l);
+      }
+      cursor += w + gapW;
+    });
+  });
+
+  return layers;
+}
+
+/** Deterministic in-place Fisher-Yates shuffle. */function shuffleSeeded(arr, seed = 0) {
   let a = (seed >>> 0) + 0x9e3779b9;
   const rnd = () => {
     a = (a + 0x6d2b79f5) >>> 0;
