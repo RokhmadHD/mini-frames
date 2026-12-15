@@ -153,6 +153,26 @@ test('svg layers render inline markup and files', async () => {
   assert.ok(lit > 100, `lit pixels ${lit}`);
 });
 
+test('radial gradients are centred on the shape, not the canvas origin', async () => {
+  const { renderStill } = await import('mini-frames');
+  const comp = new Composition({ width: 200, height: 200, fps: 10, duration: 1, backgroundColor: '#000' });
+  const c = new Layer('c');
+  c.addTrack('type', [kf(0, 'circle')]);
+  c.addTrack('x', [kf(0, 140)]);
+  c.addTrack('y', [kf(0, 140)]);
+  c.addTrack('r', [kf(0, 50)]);
+  c.addTrack('fill', [kf(0, radialGradient([[0, '#fff'], [1, '#000']], { cx: 0.5, cy: 0.5, r1: 0.5 }))]);
+  comp.addLayer(c);
+  const png = await renderStill(comp, 0);
+  const img = await loadImage(png);
+  const ctx = createCanvas(200, 200).getContext('2d');
+  ctx.drawImage(img, 0, 0);
+  const centre = ctx.getImageData(140, 140, 1, 1).data[0];
+  const nearEdge = ctx.getImageData(193, 140, 1, 1).data[0];
+  assert.ok(centre > 200, `centre bright ${centre}`);
+  assert.ok(nearEdge < 60, `edge dark ${nearEdge}`);
+});
+
 test('layers with non-finite values are skipped, not fatal', async () => {
   const { renderStill } = await import('mini-frames');
   const comp = new Composition({ width: 64, height: 64, fps: 10, duration: 1, backgroundColor: '#000' });

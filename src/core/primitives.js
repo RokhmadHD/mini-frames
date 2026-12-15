@@ -112,7 +112,10 @@ function makePaint(ctx, fill, bounds = { x: 0, y: 0, w: 100, h: 100 }) {
   if (fill.kind === 'radial') {
     const { stops = [], cx = 0.5, cy = 0.5, r0 = 0, r1 = 0.5 } = fill;
     const { w = 100, h = 100 } = bounds;
-    const g = ctx.createRadialGradient(cx * w, cy * h, r0 * Math.min(w, h), cx * w, cy * h, r1 * Math.min(w, h));
+    const bx = bounds.x ?? 0, by = bounds.y ?? 0;
+    // Centre inside the shape's own box, not the canvas origin.
+    const gx = bx + cx * w, gy = by + cy * h;
+    const g = ctx.createRadialGradient(gx, gy, r0 * Math.min(w, h), gx, gy, r1 * Math.min(w, h));
     stops.forEach(([o, col]) => g.addColorStop(o, colorToString(col)));
     return g;
   }
