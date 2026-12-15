@@ -1,6 +1,7 @@
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { Track } from './types.js';
 import { ensureVideoFrames, videoFrameAt } from './media.js';
+import { drawScene3d } from './three.js';
 
 /**
  * Images are decoded once and reused for every frame (napi-rs loadImage is
@@ -517,6 +518,7 @@ export class LayerRenderer {
       case 'svg': await Primitives.drawImage(ctx, style); break;
       case 'video': await Primitives.drawVideo(ctx, style, layer, t); break;
       case 'path': Primitives.drawPath(ctx, style, bounds); break;
+      case 'three': drawScene3d(ctx, style, width, height); break;
     }
     ctx.restore();
   }

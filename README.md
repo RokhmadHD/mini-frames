@@ -105,8 +105,84 @@ comp.addLayer(demo);
 - Outside its window a layer renders nothing (`getStyle` returns `null`), and `local: true` remaps the window to 0–1 for its tracks.
 
 
+## 3D without WebGL
+
+Skia has no GL context, so there is no `three`/`headless-gl` here. Instead a small
+painter projects vertices with a pinhole camera and draws depth-sorted polygons —
+enough for floating cards, grids, particles and wireframes, with zero native deps.
+
+```js
+import { scene3d, box, grid3d, points3d, plane3d, line3d, expr, kf } from 'mini-frames';
+
+const s = scene3d([
+  grid3d({ size: 14, divisions: 14, y: -1.4 }),
+  box({ w: 2, h: 2, d: 2, color: '#00F5D4', stroke: 'rgba(255,255,255,0.5)' }),
+  box({ w: 1, h: 1, d: 1, wireframe: true, position: [-2, 1, -2] }),
+  plane3d({ w: 1.8, h: 2.6, position: [2, 0.5, -3] }),
+  points3d({ count: 200, spread: 12, seed: 7 }),
+], {
+  camera: { x: 0, y: 1.7, z: 11, targetY: 0.3, fov: 44 },
+  rotate: { x: 0.16 },              // world rotation applied to every object
+  light: [0.35, 0.85, 0.55],        // direction used for face shading
+  fog: { color: '#05070c', near: 7, far: 24 },
+  cull: true,                       // drop faces pointing away from the camera
+});
+
+s.addExpr('rotateY', expr((t) => t * Math.PI * 2));   // any track/expr works
+comp.addLayer(s);
+```
+
+- `makeCamera({x,y,z,targetX,targetY,targetZ,fov,near,far})`, `projectPoint(p, cam, w, h)` — usable directly
+- `mesh(vertices, faces, options)` — custom geometry; faces are index loops (3 or 4+)
+- `box({w,h,d,color,stroke,wireframe,shading,position,rotation})`, `plane3d(...)`, `grid3d({size,divisions,y})`, `points3d({count,spread,seed})`, `line3d(points, {closed})`
+- Animatable on the layer: `camX/camY/camZ`, `camTargetX/Y/Z`, `camFov`, `rotateX/Y/Z`, plus the usual `opacity`
+- Shading is a clamped Lambert term; `cull: true` needs single-sided faces, so planes are two-sided by default (`twoSided: false` to opt in)
+- Limits: painter's algorithm sorts per face (no z-buffer), so intersecting geometry can pop; particles are drawn as dots scaled by depth
+
+## Framer-style motion
+
+`motion()` turns variants + transitions into tracks. Two rules:
+
+1. `x`, `y` and `rotate` are **offsets** from the layer's authored position, `scale` multiplies it, `opacity` is absolute (clamped 0–1) — like Framer's transform values. `{ y: 40 }` nudges a layer down; it does not move it to `y = 40`.
+2. Times are in **seconds** by default, resolved against the layer's window at render time, so `motion()` can run before `comp.addLayer()`.
+
+```js
+import { motion, staggerMotion, presence, variants, useTransform } from 'mini-frames';
+
+const card = variants({
+  hidden:  { opacity: 0, y: 64, scale: 0.94 },
+  visible: { opacity: 1, y: 0, scale: 1 },
+});
+
+motion(layer, {
+  variants: card, initial: 'hidden', animate: 'visible',
+  transition: 'snappy',      // preset: tween | soft | snappy | bouncy | stiff
+  delay: 0.2,
+});
+
+// staggerChildren + delayChildren in one call
+staggerMotion(layers, { variants: card, initial: 'hidden', animate: 'visible', delay: 0.3, stagger: 0.1 });
+
+// AnimatePresence: the exit finishes `at` seconds before the window closes
+presence(pill, {
+  variants: { visible: { opacity: 1, scale: 1 }, gone: { opacity: 0, scale: 0.9 } },
+  animate: 'visible', exit: 'gone', transition: { type: 'tween', duration: 0.35 }, at: 0.15,
+});
+
+// Derived value from another track
+bar.addExpr('w', useTransform(pill.tracks.find((t) => t.property === 'opacity'), (v) => 800 * v));
+```
+
+- `transition`: preset name, or `{ type: 'spring' | 'tween', duration, easing, stiffness, damping }`; `Easing.spring` gets elapsed seconds, so `stiffness`/`damping` behave like Framer's
+- `unit: 'f'` switches `at`/`delay`/`duration` to 0–1 fractions of the window (default `'s'`)
+- Arrays animate through several values: `{ x: [0, 60, 0] }`
+- Calls **compose**: an entrance from `motion()` plus an exit from `presence()` animate the same property without overwriting each other — each program takes over when it starts
+- `usePresenceWindow(layer, { at })` gives a 0/1 step function; `windowLength(layer)` returns the window in seconds
+- `motion()` replaces an existing *animated* track for the same property (with a one-time warning); a single static keyframe is treated as the authored value used for offsets
+
+
 ## Features
-- **Layers**: rect, circle, ellipse, text, image, path
+- **Layers**: rect, circle, ellipse, text, image, path, svg, video, three (3D scene)
 - **Scenes/groups**: `scene()` time windows, `group()` nesting, layer transform + opacity inherited by children
 - **Text split**: `splitText(str, { by: 'word' | 'char', font, x, y, gap, fill })` → one layer per word/char, laid out as one line, ready for `stagger`
 - **Text fit**: `fitText(str, { font, maxWidth, maxHeight })` returns a font string that never overflows; `measureText(str, font, { maxWidth })` returns `{ width, height, lines, size }`
@@ -125,11 +201,13 @@ comp.addLayer(demo);
 - **Random**: `rand(seed)` → deterministic number in `[0, 1)`; `noise(seed)` → function of `t` (`noise(seed)(t)`). Using `noise(seed)` as a number coerces to `rand(seed)` instead of `NaN`
 - **Stagger**: `stagger(layers, prop, keyframes, {each, from})` — shifts keyframe times; it *replaces* an existing track for that property, so use `riseIn` on `splitText` parts
 - **Rise in**: `riseIn(layers, {distance, each, duration, easing, from})` — slide-up entrance that keeps each layer's existing `y` (offset-safe for `splitText`)
+- **3D**: `scene3d([box(), grid3d(), points3d(), plane3d(), line3d(), mesh()], { camera, rotate, light, fog, cull })` — pinhole projection painted on Canvas 2D, no WebGL or native GL
+- **Motion**: `variants`, `motion`, `staggerMotion`, `presence`, `useTransform` — offset-based `x`/`y`/`rotate`, seconds by default, spring or tween transitions, entrance and exit on the same property
 - **Camera + parallax**: `comp.camera()`, `layer.depth` (0 = locked to screen)
 - **Masks**: `layer.mask = { layer, mode }`
 - **Effects**: `blur`, `brightness`, `contrast`, `saturate`, `hueRotate`, plus whole-frame `comp.addEffect('vignette' | 'grain', …)` after the layers
 - **Audio**: `comp.addAudio('voice.wav', { offset, volume })` muxed with ffmpeg
-- **Tested**: `npm test` runs `node --test` over interpolation, easing, gradients, helpers, presets and the NaN guard
+- **Tested**: `npm test` runs `node --test` over interpolation, easing, gradients, helpers, presets, 3D projection, motion timing and the NaN guard
 - **Resume**: `--resume` caches frames in `<out>/frames` (with a manifest of size/fps/duration/source mtime), so a crashed or interrupted render continues where it stopped; changing the composition invalidates the cache automatically
 - **Worker-safe values**: layers whose computed style contains `NaN`/`Infinity` (usually a broken expression) are skipped with a one-time warning instead of crashing Skia
 - **Workers**: frame-range parallel rendering
@@ -143,6 +221,8 @@ comp.addLayer(demo);
 `examples/fittext.composition.js` — auto-fitted headlines with measured line count
 `examples/svg.composition.js` + `assets/logo.svg` — file and inline SVG layers
 `examples/features.composition.js` — camera, gradient, mask, blur, expressions
+`examples/three3d.composition.js` — rotating cube, grid, wireframe, points, fog, culling
+`examples/motion.composition.js` — variants, stagger orchestration, presence exit, derived values
 `examples/explainer.composition.js` — 60s portrait explainer (7 scenes)
 `examples/quote.js` + `quotes.json` — parametric quote cards for `mf batch`
 

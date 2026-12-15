@@ -192,3 +192,186 @@ test('layers with non-finite values are skipped, not fatal', async () => {
   const out = await renderStill(comp, 0.5);
   assert.ok(Buffer.isBuffer(out) && out.length > 0);
 });
+
+/* ------------------------------------------------------------------ *
+ * 3D: projection + painter
+ * ------------------------------------------------------------------ */
+
+test('projectPoint maps world space to screen space', async () => {
+  const { makeCamera, projectPoint } = await import('mini-frames');
+  const W = 100, H = 100;
+  const cam = makeCamera({ x: 0, y: 0, z: 6, fov: 50 });
+  const centre = projectPoint([0, 0, 0], cam, W, H);
+  assert.ok(centre.visible);
+  assert.ok(Math.abs(centre.x - 50) < 1e-6 && Math.abs(centre.y - 50) < 1e-6);
+  assert.ok(Math.abs(centre.depth - 6) < 1e-6);
+
+  // +x pushes right, +y pushes up (screen y grows downwards).
+  const right = projectPoint([1, 0, 0], cam, W, H);
+  const up = projectPoint([0, 1, 0], cam, W, H);
+  assert.ok(right.x > 50 && up.y < 50, `${right.x} ${up.y}`);
+
+  // Same x at twice the distance sits halfway to the centre.
+  const far = projectPoint([2, 0, 0], makeCamera({ x: 0, y: 0, z: 12, fov: 50 }), W, H);
+  assert.ok(Math.abs(far.x - 50 - (right.x - 50)) < 1e-6);
+
+  // Behind the camera and past the far plane are not visible.
+  assert.equal(projectPoint([0, 0, 10], cam, W, H).visible, false);
+  assert.equal(projectPoint([0, 0, -500], cam, W, H).visible, false);
+});
+
+test('scene3d paints a lit cube and respects culling', async () => {
+  const { renderStill, scene3d, box } = await import('mini-frames');
+  const make = (cull) => {
+    const comp = new Composition({ width: 120, height: 120, fps: 10, duration: 1, backgroundColor: '#000000' });
+    const s = scene3d([box({ w: 2, h: 2, d: 2, color: '#00F5D4' })], {
+      camera: { x: 0, y: 0, z: 4.4, fov: 50 },
+      light: [0.3, 0.8, 0.5],
+      cull,
+    });
+    comp.addLayer(s);
+    return comp;
+  };
+
+  const lit = async (comp) => {
+    const png = await renderStill(comp, 0.5);
+    const img = await loadImage(png);
+    const ctx = createCanvas(120, 120).getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    const data = ctx.getImageData(0, 0, 120, 120).data;
+    let bright = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i + 1] > 40) bright++;
+    return bright;
+  };
+
+  const withCull = await lit(make(true));
+  assert.ok(withCull > 600, `culled cube pixels ${withCull}`);
+  // Culling must never show *more* than the uncalled painter (back faces).
+  assert.ok(withCull <= (await lit(make(false))) + 1);
+});
+
+/* ------------------------------------------------------------------ *
+ * motion: Framer-style variants
+ * ------------------------------------------------------------------ */
+
+const comp1s = () => new Composition({ width: 200, height: 200, fps: 10, duration: 1, backgroundColor: '#000' });
+
+const boxLayer = (name, props = {}) => {
+  const l = new Layer(name);
+  for (const [k, v] of Object.entries({ type: 'rect', w: 40, h: 40, fill: '#fff', ...props })) {
+    l.addTrack(k, [kf(0, v)]);
+  }
+  return l;
+};
+
+test('motion treats x/y as offsets and keeps the authored layout', async () => {
+  const { motion } = await import('mini-frames');
+  const comp = comp1s();
+  const l = boxLayer('box', { x: 100, y: 120 });
+  motion(l, {
+    variants: {
+      hidden: { opacity: 0, x: -50, y: 30, scale: 0.5 },
+      visible: { opacity: 1, x: 0, y: 0, scale: 1 },
+    },
+    initial: 'hidden',
+    animate: 'visible',
+    transition: { type: 'tween', duration: 0.5, easing: 'linear' },
+  });
+  comp.addLayer(l);
+
+  const at = (s) => l.getStyle(s);
+  assert.equal(at(0).x, 50);
+  assert.equal(at(0).y, 150);
+  assert.equal(at(0).opacity, 0);
+  assert.equal(at(1).x, 100);
+  assert.equal(at(1).y, 120);
+  assert.equal(at(1).opacity, 1);
+  assert.equal(at(1).scale, 1);
+  const mid = at(0.25);
+  assert.ok(mid.x > 50 && mid.x < 100, `mid x ${mid.x}`);
+  assert.ok(mid.opacity > 0 && mid.opacity < 1, `mid opacity ${mid.opacity}`);
+});
+
+test('motion clamps opacity and resolves seconds against the layer window', async () => {
+  const { motion, scene } = await import('mini-frames');
+  const comp = new Composition({ width: 200, height: 200, fps: 10, duration: 10, backgroundColor: '#000' });
+  const l = boxLayer('box');
+  // A 2s window: a 0.4s tween covers the first 20% of the window.
+  const s = scene('s', [l], { start: 2, end: 4 });
+  motion(l, {
+    variants: { a: { opacity: 0 }, b: { opacity: 1 } },
+    initial: 'a',
+    animate: 'b',
+    transition: { type: 'tween', duration: 0.4, easing: 'linear' },
+  });
+  comp.addLayer(s);
+
+  // The scene maps its 2s window onto 0-1 for children, so 0.4s is 0.2 local.
+  assert.equal(l.getStyle(0).opacity, 0);
+  assert.ok(Math.abs(l.getStyle(0.1).opacity - 0.5) < 1e-9);
+  assert.equal(l.getStyle(0.5).opacity, 1);
+  assert.equal(l.getStyle(1).opacity, 1);
+});
+
+test('staggerMotion offsets each layer, presence exits before the window ends', async () => {
+  const { motion, staggerMotion, presence } = await import('mini-frames');
+  const comp = comp1s();
+  const layers = [0, 1, 2].map((i) => boxLayer(`d${i}`, { x: 20 + i * 60, y: 100 }));
+  staggerMotion(layers, {
+    variants: { hidden: { opacity: 0 }, visible: { opacity: 1 } },
+    initial: 'hidden',
+    animate: 'visible',
+    transition: { type: 'tween', duration: 0.2, easing: 'linear' },
+    delay: 0.1,
+    stagger: 0.1,
+  });
+  layers.forEach((l) => comp.addLayer(l));
+
+  assert.equal(layers[0].getStyle(0).opacity, 0);
+  assert.ok(layers[0].getStyle(0.2).opacity > 0, 'first started');
+  assert.equal(layers[2].getStyle(0.2).opacity, 0, 'last still waiting');
+  assert.equal(layers[2].getStyle(0.9).opacity, 1);
+
+  // Exit: 0.2s long, ending 0.1s before the window closes. The entrance is
+  // preserved because motion() and presence() compose on the same property.
+  const p = boxLayer('p', { x: 100, y: 100 });
+  motion(p, {
+    variants: { hidden: { opacity: 0, y: 40 }, visible: { opacity: 1, y: 0 } },
+    initial: 'hidden',
+    animate: 'visible',
+    transition: { type: 'tween', duration: 0.2, easing: 'linear' },
+  });
+  presence(p, {
+    variants: { visible: { opacity: 1, y: 0 }, gone: { opacity: 0, y: -40 } },
+    animate: 'visible',
+    exit: 'gone',
+    transition: { type: 'tween', duration: 0.2, easing: 'linear' },
+    at: 0.1,
+  });
+  comp.addLayer(p);
+
+  assert.equal(p.getStyle(0).opacity, 0);
+  assert.ok(Math.abs(p.getStyle(0.4).opacity - 1) < 1e-9);
+  assert.ok(p.getStyle(0.8).opacity > 0 && p.getStyle(0.8).opacity < 1, 'exiting midway');
+  assert.ok(Math.abs(p.getStyle(0.9).opacity) < 1e-9);
+  assert.ok(Math.abs(p.getStyle(0.9).y - 60) < 1e-9);
+});
+
+test('useTransform reads another track', async () => {
+  const { motion, useTransform } = await import('mini-frames');
+  const comp = comp1s();
+  const src = boxLayer('src');
+  motion(src, {
+    variants: { a: { opacity: 0 }, b: { opacity: 1 } },
+    initial: 'a',
+    animate: 'b',
+    transition: { type: 'tween', duration: 1, easing: 'linear' },
+  });
+  comp.addLayer(src);
+  const bar = boxLayer('bar', { w: 0 });
+  const track = src.tracks.find((t) => t.property === 'opacity');
+  bar.addExpr('w', useTransform(track, (v) => v * 100));
+  comp.addLayer(bar);
+  assert.equal(bar.getStyle(0.5).w, 50);
+  assert.equal(bar.getStyle(1).w, 100);
+});

@@ -16,6 +16,16 @@ export {
 } from './renderer.js';
 
 export { Primitives, LayerRenderer, clearImageCache } from './primitives.js';
+
+export {
+  scene3d, mesh, box, plane3d, grid3d, points3d, line3d,
+  makeCamera, projectPoint, rotatePoint, drawScene3d,
+} from './three.js';
+
+export {
+  variants, motion, staggerMotion, presence, useTransform,
+  usePresenceWindow, MOTION_PRESETS,
+} from './motion.js';
 export { PRESETS, getPreset } from './presets.js';
 export { parseCaptions, ensureCaptions, activeCue, drawCaption } from './captions.js';
 export { ensureVideoFrames, videoFrameAt, clearVideoCache } from './media.js';

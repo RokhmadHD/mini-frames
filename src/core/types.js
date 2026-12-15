@@ -299,6 +299,9 @@ export class Group extends Layer {
 
   add(child) {
     child._compDuration = this._compDuration;
+    // Children are evaluated at the group's local time, so the group's window
+    // is the one that maps 0-1 to seconds (see motion.js's windowLength).
+    child.parent = this;
     this.children.push(child);
     return child;
   }
