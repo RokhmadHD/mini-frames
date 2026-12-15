@@ -201,7 +201,7 @@ bar.addExpr('w', useTransform(pill.tracks.find((t) => t.property === 'opacity'),
 - **Random**: `rand(seed)` → deterministic number in `[0, 1)`; `noise(seed)` → function of `t` (`noise(seed)(t)`). Using `noise(seed)` as a number coerces to `rand(seed)` instead of `NaN`
 - **Stagger**: `stagger(layers, prop, keyframes, {each, from})` — shifts keyframe times; it *replaces* an existing track for that property, so use `riseIn` on `splitText` parts
 - **Rise in**: `riseIn(layers, {distance, each, duration, easing, from})` — slide-up entrance that keeps each layer's existing `y` (offset-safe for `splitText`)
-- **3D**: `scene3d([box(), grid3d(), points3d(), plane3d(), line3d(), mesh()], { camera, rotate, light, fog, cull })` — pinhole projection painted on Canvas 2D, no WebGL or native GL
+- **3D**: `scene3d([box(), grid3d(), points3d(), plane3d(), line3d(), mesh()], { camera, rotate, light, fog, cull, axes })` + `orbit({ radius, speed, height, target, phase })` — pinhole projection painted on Canvas 2D, no WebGL or native GL
 - **Motion**: `variants`, `motion`, `staggerMotion`, `presence`, `useTransform` — offset-based `x`/`y`/`rotate`, seconds by default, spring or tween transitions, entrance and exit on the same property
 - **Camera + parallax**: `comp.camera()`, `layer.depth` (0 = locked to screen)
 - **Masks**: `layer.mask = { layer, mode }`
@@ -222,6 +222,7 @@ bar.addExpr('w', useTransform(pill.tracks.find((t) => t.property === 'opacity'),
 `examples/svg.composition.js` + `assets/logo.svg` — file and inline SVG layers
 `examples/features.composition.js` — camera, gradient, mask, blur, expressions
 `examples/three3d.composition.js` — rotating cube, grid, wireframe, points, fog, culling
+`examples/orbit-axes.composition.js` — `orbit()` camera helper, `axes` debug lines, `whip` preset
 `examples/motion.composition.js` — variants, stagger orchestration, presence exit, derived values
 `examples/explainer.composition.js` — 60s portrait explainer (7 scenes)
 `examples/quote.js` + `quotes.json` — parametric quote cards for `mf batch`

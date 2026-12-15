@@ -200,6 +200,15 @@ export function line3d(points, {
  *   s.addTrack('rotateY', [kf(0, 0), kf(1, Math.PI * 2)])
  *   s.addTrack('camZ', [kf(0, 9), kf(1, 5, 'easeInOutQuad')])
  */
+export function orbit({ radius = 6, speed = 1, height = 0, target = [0, 0, 0], phase = 0 } = {}) {
+  const [tx = 0, ty = 0, tz = 0] = target;
+  return {
+    camX: (t) => tx + Math.cos(t * speed * Math.PI * 2 + phase) * radius,
+    camY: () => ty + height,
+    camZ: (t) => tz + Math.sin(t * speed * Math.PI * 2 + phase) * radius,
+  };
+}
+
 export function scene3d(objects = [], options = {}) {
   const {
     name = 'scene3d',
@@ -208,20 +217,34 @@ export function scene3d(objects = [], options = {}) {
     fog = null,
     light = [0.4, 0.8, 0.6],
     cull = false,
+    axes = false,
     opacity = 1,
     depth,
   } = options;
 
+  const sceneObjects = [...objects];
+  if (axes) {
+    const len = typeof axes === 'number' ? axes : 2;
+    sceneObjects.push(
+      line3d([[0, 0, 0], [len, 0, 0]], { color: '#ff4d4d', width: 2 }),
+      line3d([[0, 0, 0], [0, len, 0]], { color: '#4dff4d', width: 2 }),
+      line3d([[0, 0, 0], [0, 0, len]], { color: '#4d94ff', width: 2 }),
+    );
+  }
+
   const layer = new Layer(name);
   layer.addTrack('type', [kf(0, 'three')]);
-  layer.addTrack('scene', [kf(0, { objects, fog, light, cull })]);
+  layer.addTrack('scene', [kf(0, { objects: sceneObjects, fog, light, cull })]);
 
   const camX = camera.x ?? 0;
   const camY = camera.y ?? 0;
   const camZ = camera.z ?? 6;
-  layer.addTrack('camX', [kf(0, camX)]);
-  layer.addTrack('camY', [kf(0, camY)]);
-  layer.addTrack('camZ', [kf(0, camZ)]);
+  if (typeof camX === 'function') layer.addExpr('camX', camX);
+  else layer.addTrack('camX', [kf(0, camX)]);
+  if (typeof camY === 'function') layer.addExpr('camY', camY);
+  else layer.addTrack('camY', [kf(0, camY)]);
+  if (typeof camZ === 'function') layer.addExpr('camZ', camZ);
+  else layer.addTrack('camZ', [kf(0, camZ)]);
   layer.addTrack('camTargetX', [kf(0, camera.targetX ?? 0)]);
   layer.addTrack('camTargetY', [kf(0, camera.targetY ?? 0)]);
   layer.addTrack('camTargetZ', [kf(0, camera.targetZ ?? 0)]);

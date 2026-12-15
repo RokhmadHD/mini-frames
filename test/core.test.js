@@ -375,3 +375,43 @@ test('useTransform reads another track', async () => {
   assert.equal(bar.getStyle(0.5).w, 50);
   assert.equal(bar.getStyle(1).w, 100);
 });
+
+test('orbit returns deterministic camX/camY/camZ expressions', async () => {
+  const { orbit, scene3d } = await import('mini-frames');
+  const cam = orbit({ radius: 5, speed: 1, height: 2, target: [1, 0, -1] });
+  assert.ok(Math.abs(cam.camX(0) - 6) < 1e-9);
+  assert.ok(Math.abs(cam.camY(0) - 2) < 1e-9);
+  assert.ok(Math.abs(cam.camZ(0) - (-1)) < 1e-9);
+  assert.ok(Math.abs(cam.camX(0.25) - 1) < 1e-9);
+  assert.ok(Math.abs(cam.camZ(0.25) - 4) < 1e-9);
+
+  const s = scene3d([], { camera: { x: cam.camX, y: cam.camY, z: cam.camZ } });
+  const comp = comp1s();
+  comp.addLayer(s);
+  assert.ok(Math.abs(s.getStyle(0.25).camX - 1) < 1e-9);
+  assert.ok(Math.abs(s.getStyle(0.25).camZ - 4) < 1e-9);
+});
+
+test('scene3d axes option draws X/Y/Z debug lines', async () => {
+  const { scene3d, drawFrame } = await import('mini-frames');
+  const comp = new Composition({ width: 120, height: 120, fps: 10, duration: 1, backgroundColor: '#000' });
+  comp.addLayer(scene3d([], { axes: 2, camera: { x: 2, y: 2, z: 5 } }));
+  const canvas = createCanvas(120, 120);
+  await drawFrame(canvas.getContext('2d'), comp, 0);
+  const data = canvas.getContext('2d').getImageData(0, 0, 120, 120).data;
+  let hasRed = false;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i] > 150 && data[i + 1] < 100 && data[i + 2] < 100) {
+      hasRed = true;
+      break;
+    }
+  }
+  assert.ok(hasRed, 'axes should draw red X-axis line');
+});
+
+test('MOTION_PRESETS includes gentle and whip', async () => {
+  const { MOTION_PRESETS } = await import('mini-frames');
+  assert.equal(MOTION_PRESETS.gentle.type, 'spring');
+  assert.equal(MOTION_PRESETS.whip.type, 'spring');
+  assert.ok(MOTION_PRESETS.whip.stiffness > MOTION_PRESETS.gentle.stiffness);
+});

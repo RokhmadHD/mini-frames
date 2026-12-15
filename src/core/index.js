@@ -19,7 +19,7 @@ export { Primitives, LayerRenderer, clearImageCache } from './primitives.js';
 
 export {
   scene3d, mesh, box, plane3d, grid3d, points3d, line3d,
-  makeCamera, projectPoint, rotatePoint, drawScene3d,
+  makeCamera, projectPoint, rotatePoint, drawScene3d, orbit,
 } from './three.js';
 
 export {

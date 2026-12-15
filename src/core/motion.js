@@ -39,6 +39,8 @@ export const MOTION_PRESETS = {
   snappy: { type: 'spring', duration: 0.55, stiffness: 220, damping: 26 },
   bouncy: { type: 'spring', duration: 0.7, stiffness: 260, damping: 14 },
   stiff: { type: 'spring', duration: 0.4, stiffness: 380, damping: 32 },
+  gentle: { type: 'spring', duration: 0.85, stiffness: 120, damping: 20 },
+  whip: { type: 'spring', duration: 0.35, stiffness: 460, damping: 24 },
 };
 
 const OFFSET = new Set(['x', 'y', 'rotation']);
