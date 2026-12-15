@@ -146,8 +146,13 @@ comp.addLayer(demo);
 `examples/explainer.composition.js` — 60s portrait explainer (7 scenes)
 `examples/quote.js` + `quotes.json` — parametric quote cards for `mf batch`
 
-`PROMPT-CLAUDE-VIDEO.md` is a ready-to-paste prompt that makes an LLM write a
-composition file for this engine.
+`PROMPT-BRIEF.md` is a ready-to-paste intake prompt: the LLM asks you ~10 grouped
+questions (goal, duration, copy, brand, assets, audio, output) with defaults, then
+restates the brief for confirmation **before** writing code.
+
+`PROMPT-CLAUDE-VIDEO.md` is the authoring prompt: API rules, layout math and a
+worked example the LLM can follow once the brief is settled.
+Paste both — intake first, then the brief.
 
 ## License
 
