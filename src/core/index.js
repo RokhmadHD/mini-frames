@@ -5,8 +5,8 @@ export {
 } from './types.js';
 
 export {
-  scene, group, video, splitText, fitText, measureText, stagger,
-  expr, wiggle, noise, counter, loop, mix,
+  scene, group, video, splitText, fitText, measureText, stagger, riseIn,
+  expr, wiggle, noise, rand, counter, loop, mix,
   linearGradient, radialGradient, applyCamera,
 } from './helpers.js';
 

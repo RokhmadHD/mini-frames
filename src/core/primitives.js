@@ -49,6 +49,23 @@ function grainTile(width, height, index = 0) {
   return c;
 }
 
+/** Collect non-finite numbers anywhere in a style value (guarded depth). */
+function findNonFinite(value, path = '', out = [], depth = 0) {
+  if (out.length >= 8 || depth > 6) return out;
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) out.push(path || 'value');
+    return out;
+  }
+  if (Array.isArray(value)) {
+    if (value.length <= 64) value.forEach((v, i) => findNonFinite(v, `${path}[${i}]`, out, depth + 1));
+    return out;
+  }
+  if (value && typeof value === 'object') {
+    for (const [k, v] of Object.entries(value)) findNonFinite(v, path ? `${path}.${k}` : k, out, depth + 1);
+  }
+  return out;
+}
+
 /** Rounded-rect path helper shared by rect/image drawing. */
 function roundedPath(ctx, x, y, w, h, radius) {
   const r = Math.min(radius, Math.abs(w) / 2, Math.abs(h) / 2);
@@ -341,6 +358,7 @@ export class Primitives {
   static postEffect(ctx, e, width, height, t, frame = 0) {
     if (e.type === 'vignette') {
       const strength = resolveParam(e.params?.strength ?? 0.6, t);
+      if (!Number.isFinite(strength)) return;
       const g = ctx.createRadialGradient(
         width / 2, height / 2, Math.min(width, height) * 0.3,
         width / 2, height / 2, Math.max(width, height) * 0.75
@@ -356,6 +374,7 @@ export class Primitives {
     }
     if (e.type === 'grain') {
       const amount = resolveParam(e.params?.amount ?? 0.08, t);
+      if (!Number.isFinite(amount)) return;
       const tile = grainTile(width, height, frame);
       ctx.save();
       ctx.globalAlpha = Math.max(0, Math.min(1, amount));
@@ -399,6 +418,8 @@ export class Primitives {
 /** Layer renderer - draws a layer based on its style */
 export class LayerRenderer {
   static async render(ctx, layer, style, width, height, t = 0) {
+    // Skia aborts the whole process on NaN/Infinity, so validate first.
+    if (!this.sanitize(layer, style)) return;
     if (layer.children) {
       await this.renderGroup(ctx, layer, style, width, height, t);
       return;
@@ -492,6 +513,23 @@ export class LayerRenderer {
     ctx.restore();
   }
 
+  /**
+   * Reject layers whose computed style contains NaN/Infinity (usually a broken
+   * expression) instead of letting Skia crash the render.
+   */
+  static sanitize(layer, style) {
+    const bad = findNonFinite(style);
+    if (!bad.length) return true;
+    const name = layer?.name || 'layer';
+    if (!this._warned) this._warned = new Set();
+    const key = `${name}:${bad.join(',')}`;
+    if (!this._warned.has(key)) {
+      this._warned.add(key);
+      console.warn(`[mini-frames] layer "${name}" has non-finite ${bad.join(', ')} — skipped. Tip: noise(seed) returns a function of t; use rand(seed) for a number.`);
+    }
+    return false;
+  }
+
   static async renderMasked(ctx, layer, style, width, height, t) {
     if (layer.opacity * (style.opacity ?? 1) <= 0.001) return;
     const c = createCanvas(width, height);
@@ -502,7 +540,7 @@ export class LayerRenderer {
     const mx = mc.getContext('2d');
     const mStyle = layer.mask.layer.getStyle(t);
     // Mask layer outside its own time window → nothing is visible.
-    if (!mStyle) return;
+    if (!mStyle || !this.sanitize(layer.mask.layer, mStyle)) return;
     // An alpha matte needs an opaque shape; default to white when none is set.
     if (!mStyle.fill && !mStyle.stroke) mStyle.fill = '#ffffff';
     await this.draw(mx, layer.mask.layer, mStyle, width, height, t);

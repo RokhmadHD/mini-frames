@@ -64,8 +64,7 @@ mf init my-video                           # scaffold composition
 
 ## Composition basics
 ```js
-import { Composition, Layer, kf } from './src/core/types.js';
-import { scene, group, stagger, expr, wiggle, counter, linearGradient } from './src/core/helpers.js';
+import { Composition, Layer, kf, scene, group, stagger, expr, wiggle, counter, linearGradient } from 'mini-frames';
 
 const comp = new Composition({ width: 1080, height: 1920, fps: 30, duration: 7 });
 
@@ -120,14 +119,16 @@ comp.addLayer(demo);
 - **Easing**: 20+ (quad/cubic/quart/expo/back/bounce/spring)
 - **Gradients**: `linearGradient(stops, angle)`, `radialGradient(stops, {cx,cy,r0,r1})`
 - **Shadow & dash**: `shadow:{blur,color,x,y}`, `dash:[...]` / `dash:{pattern,offset}`
-- **Expressions**: `addExpr(prop, expr(t => ...))`, `wiggle`, `counter`, `loop`, `noise`
-- **Stagger**: `stagger(layers, prop, keyframes, {each, from})`
+- **Expressions**: `addExpr(prop, expr(t => ...))`, `wiggle`, `counter`, `loop`, `noise`, `rand`
+- **Random**: `rand(seed)` → deterministic number in `[0, 1)`; `noise(seed)` → function of `t` (`noise(seed)(t)`). Using `noise(seed)` as a number coerces to `rand(seed)` instead of `NaN`
+- **Stagger**: `stagger(layers, prop, keyframes, {each, from})` — shifts keyframe times; it *replaces* an existing track for that property, so use `riseIn` on `splitText` parts
+- **Rise in**: `riseIn(layers, {distance, each, duration, easing, from})` — slide-up entrance that keeps each layer's existing `y` (offset-safe for `splitText`)
 - **Camera + parallax**: `comp.camera()`, `layer.depth` (0 = locked to screen)
 - **Masks**: `layer.mask = { layer, mode }`
 - **Effects**: `blur`, `brightness`, `contrast`, `saturate`, `hueRotate`, plus whole-frame `comp.addEffect('vignette' | 'grain', …)` after the layers
 - **Audio**: `comp.addAudio('voice.wav', { offset, volume })` muxed with ffmpeg
 - **Resume**: `--resume` caches frames in `<out>/frames` (with a manifest of size/fps/duration/source mtime), so a crashed or interrupted render continues where it stopped; changing the composition invalidates the cache automatically
-- **Audio**: `comp.addAudio('voice.wav', { offset, volume })` (mixed via FFmpeg)
+- **Worker-safe values**: layers whose computed style contains `NaN`/`Infinity` (usually a broken expression) are skipped with a one-time warning instead of crashing Skia
 - **Workers**: frame-range parallel rendering
 - **Batch**: data-driven templates (JSON/CSV)
 

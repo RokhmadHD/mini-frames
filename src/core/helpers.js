@@ -9,9 +9,17 @@ function hash(n) {
   return (x - Math.floor(x)) * 2 - 1;
 }
 
-/** Smooth seeded noise sampled at integer steps, lerped between */
+/**
+ * Deterministic scalar in [0, 1) for a seed. Use this when you want a *number*:
+ * `const x = 100 + rand(7) * 800;`. (noise() returns a function of t instead.)
+ */
+export function rand(seed = 0) {
+  return (hash(seed) + 1) / 2;
+}
+
+/** Smooth seeded noise sampled at integer steps, lerped between: noise(seed)(t) */
 export function noise(seed = 0) {
-  return (t) => {
+  const fn = (t) => {
     const i = Math.floor(t);
     const f = t - i;
     const s = f * f * (3 - 2 * f); // smoothstep
@@ -19,6 +27,11 @@ export function noise(seed = 0) {
     const b = hash(i + 1 + seed * 13.37);
     return a + (b - a) * s;
   };
+  // Using noise(seed) directly as a number is a common mistake; make it coerce
+  // to a deterministic scalar instead of producing NaN.
+  fn.valueOf = () => rand(seed);
+  fn[Symbol.toPrimitive] = () => fn.valueOf();
+  return fn;
 }
 
 /** Procedural expression track value: expr(t => ...) */
@@ -73,6 +86,11 @@ export function stagger(layers, property, keyframes, options = {}) {
   }
   const rank = new Map();
   order.forEach((layer, i) => rank.set(layer, i));
+  const clobbers = layers.some((l) => l.tracks.some((t) => t.property === property));
+  if (clobbers && !staggerWarned.has(property)) {
+    staggerWarned.add(property);
+    console.warn(`[mini-frames] stagger() replaces existing "${property}" tracks (e.g. splitText line placement). Use riseIn() for offset animations instead.`);
+  }
   layers.forEach((layer, i) => {
     const offset = rank.get(layer) * each;
     const shifted = keyframes.map(k => new Keyframe(
@@ -80,6 +98,44 @@ export function stagger(layers, property, keyframes, options = {}) {
     ));
     layer.addTrack(property, shifted);
   });
+  return layers;
+}
+
+const staggerWarned = new Set();
+
+/**
+ * Offset-in animation that preserves each layer's existing position — the safe
+ * companion to splitText(), where y already encodes the line/word placement.
+ *
+ * riseIn(parts, { distance: 80, each: 0.04 });        // slide up into place
+ */
+export function riseIn(layers, options = {}) {
+  const { distance = 80, each = 0.04, duration = 0.25, from = 'start', easing = 'easeOutBack', seed = 0 } = options;
+  const order = [...layers];
+  if (from === 'center') {
+    const mid = (order.length - 1) / 2;
+    order.sort((a, b) => Math.abs(order.indexOf(a) - mid) - Math.abs(order.indexOf(b) - mid));
+  } else if (from === 'end') {
+    order.reverse();
+  } else if (from === 'random') {
+    shuffleSeeded(order, seed);
+  }
+  const rank = new Map();
+  order.forEach((l, i) => rank.set(l, i));
+
+  for (const layer of layers) {
+    const baseTrack = [...layer.tracks].reverse().find((t) => t.property === 'y');
+    const base = baseTrack?.keyframes?.[0]?.value ?? 0;
+    const delay = rank.get(layer) * each;
+    const end = Math.min(1, delay + duration);
+    // Replace any y track so the computed value is unambiguous.
+    layer.tracks = layer.tracks.filter((t) => t.property !== 'y');
+    layer.addTrack('y', [
+      kf(0, base + distance),
+      kf(delay, base + distance),
+      kf(end, base, easing),
+    ]);
+  }
   return layers;
 }
 

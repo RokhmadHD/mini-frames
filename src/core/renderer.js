@@ -12,6 +12,7 @@ import { ensureCaptions, activeCue, drawCaption } from './captions.js';
 import './fonts.js';
 
 const __dirname = join(fileURLToPath(import.meta.url), '..');
+let camWarned = false;
 
 /** Compute normalized time for a frame index */
 export const frameTime = (i, total) => (total <= 1 ? 0 : i / (total - 1));
@@ -23,7 +24,14 @@ export async function drawFrame(ctx, comp, t) {
   ctx.fillStyle = `rgba(${backgroundColor.r},${backgroundColor.g},${backgroundColor.b},${backgroundColor.a})`;
   ctx.fillRect(0, 0, width, height);
 
-  const cam = comp._camera ? comp._camera.getStyle(t) : null;
+  let cam = comp._camera ? comp._camera.getStyle(t) : null;
+  if (cam && !['x', 'y', 'zoom', 'rotation'].every((k) => Number.isFinite(cam[k] ?? 0))) {
+    if (!camWarned) {
+      camWarned = true;
+      console.warn('[mini-frames] camera has non-finite values — camera ignored for this render.');
+    }
+    cam = null;
+  }
   for (const layer of comp.layers) {
     if (!layer.visible) continue;
     const style = layer.getStyle(t);
