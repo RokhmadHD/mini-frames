@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createCanvas, loadImage } from '@napi-rs/canvas';
 import {
-  Easing, Track, Layer, Composition, kf, parseColor,
+  Easing, Track, Layer, Composition, kf, parseColor, svg,
   linearGradient, radialGradient, stagger, riseIn, splitText,
   fitText, measureText, rand, noise, counter, loop, PRESETS, getPreset,
 } from 'mini-frames';
@@ -126,6 +127,30 @@ test('presets map orientation correctly', () => {
   assert.deepEqual([getPreset('shorts').width, getPreset('shorts').height], [1080, 1920]);
   assert.deepEqual([getPreset('youtube').width, getPreset('youtube').height], [1920, 1080]);
   assert.ok(PRESETS.square);
+});
+
+test('svg layers render inline markup and files', async () => {
+  const { renderStill } = await import('mini-frames');
+  const comp = new Composition({ width: 100, height: 100, fps: 10, duration: 1, backgroundColor: '#000' });
+  const markup = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#ff0000"/></svg>`;
+  comp.addLayer(svg(markup, { x: 0, y: 0, w: 100, h: 100 }));
+  const png = await renderStill(comp, 0);
+  const img = await loadImage(png);
+  const ctx = createCanvas(100, 100).getContext('2d');
+  ctx.drawImage(img, 0, 0);
+  const [r, g, b] = ctx.getImageData(50, 50, 1, 1).data;
+  assert.ok(r > 200 && g < 40 && b < 40, `pixel ${r},${g},${b}`);
+
+  const fromFile = new Composition({ width: 100, height: 100, fps: 10, duration: 1, backgroundColor: '#000' });
+  fromFile.addLayer(svg('assets/logo.svg', { x: 0, y: 0, w: 100, h: 100 }));
+  const logoPng = await renderStill(fromFile, 0);
+  const logoImg = await loadImage(logoPng);
+  ctx.clearRect(0, 0, 100, 100);
+  ctx.drawImage(logoImg, 0, 0);
+  const data = ctx.getImageData(0, 0, 100, 100).data;
+  let lit = 0;
+  for (let i = 0; i < data.length; i += 4) if (data[i] + data[i + 1] + data[i + 2] > 90) lit++;
+  assert.ok(lit > 100, `lit pixels ${lit}`);
 });
 
 test('layers with non-finite values are skipped, not fatal', async () => {

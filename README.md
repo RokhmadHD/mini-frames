@@ -115,6 +115,7 @@ comp.addLayer(demo);
 - **Text wrap**: `maxWidth` + `lineHeight`; hard `\n` breaks honoured; block stays centered on `y` with `baseline: 'middle'`
 - **Fonts**: generic families (`system-ui`, `sans-serif`, `ui-monospace`, `serif`, `Arial`, …) are aliased to installed fonts at startup (`src/core/fonts.js`)
 - **Images**: `objectFit: 'fill' | 'cover' | 'contain'`, `radius` (rounded clip), decoded once and cached across frames
+- **SVG**: `svg('assets/logo.svg', {x, y, w, h, objectFit, radius})` or `svg('<svg …>…</svg>', …)` — inline markup works too, rendered through the image pipeline
 - **Video**: `comp.addVideo('clip.mp4', { w, h, trim, speed, start, end, objectFit, radius })` or nested `video('clip.mp4', …)` — frames extracted once with ffmpeg into the OS temp dir, then drawn like an image layer
 - **Easing**: 20+ (quad/cubic/quart/expo/back/bounce/spring) — the easing named on a keyframe shapes the segment that *arrives* at it: `kf(0, 0), kf(0.4, 1, 'easeOutExpo')`
 - **Gradients**: `linearGradient(stops, angle)`, `radialGradient(stops, {cx,cy,r0,r1})`; animating between two gradients blends stop colors/offsets plus angle or centre/radius (equal stop counts; otherwise it snaps)
@@ -140,6 +141,7 @@ comp.addLayer(demo);
 `examples/captions.composition.js` + `sample.srt` — splitText + burned-in captions
 `examples/video.composition.js` + `assets/clip.mp4` — video layers, film grain, vignette
 `examples/fittext.composition.js` — auto-fitted headlines with measured line count
+`examples/svg.composition.js` + `assets/logo.svg` — file and inline SVG layers
 `examples/features.composition.js` — camera, gradient, mask, blur, expressions
 `examples/explainer.composition.js` — 60s portrait explainer (7 scenes)
 `examples/quote.js` + `quotes.json` — parametric quote cards for `mf batch`

@@ -218,6 +218,37 @@ export function fitText(str, options = {}) {
 export const video = videoLayer;
 
 /**
+ * SVG layer from a file path or inline markup string. Rendered through the same
+ * image pipeline (objectFit, radius, caching), so it can be scaled/rotated and
+ * animated like any other layer.
+ *
+ *   comp.addLayer(svg('<svg …><circle …/></svg>', { x: 540, y: 900, w: 200, h: 200 }));
+ *   comp.addLayer(svg('assets/logo.svg', { x: 100, y: 100, w: 120, h: 120, opacity: 0.9 }));
+ */
+export function svg(source, options = {}) {
+  const {
+    x = 0, y = 0, w, h,
+    opacity = 1,
+    radius = 0,
+    objectFit = 'fill',
+    depth,
+    name = 'svg',
+  } = options;
+  const layer = new Layer(name);
+  layer.addTrack('type', [kf(0, 'svg')]);
+  layer.addTrack('src', [kf(0, source)]);
+  layer.addTrack('x', [kf(0, x)]);
+  layer.addTrack('y', [kf(0, y)]);
+  if (w !== undefined) layer.addTrack('w', [kf(0, w)]);
+  if (h !== undefined) layer.addTrack('h', [kf(0, h)]);
+  if (opacity !== 1) layer.addTrack('opacity', [kf(0, opacity)]);
+  if (radius) layer.addTrack('radius', [kf(0, radius)]);
+  if (objectFit !== 'fill') layer.addTrack('objectFit', [kf(0, objectFit)]);
+  if (depth !== undefined) layer.depth = depth;
+  return layer;
+}
+
+/**
  * Split a line of text into one layer per word (or character), laid out as if
  * it were a single string. Returns the layers (not added to the comp) so you
  * can stagger them:

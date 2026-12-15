@@ -7,10 +7,14 @@ import { ensureVideoFrames, videoFrameAt } from './media.js';
  * async and expensive; re-decoding per frame is the main render slowdown).
  */
 const imageCache = new Map();
+/** Inline SVG markup is decoded through a Buffer; anything else is a path/URL. */
+const isSvgMarkup = (src) => typeof src === 'string' && /^\s*</.test(src) && src.includes('<svg');
+
 function loadImageCached(src) {
   let entry = imageCache.get(src);
   if (!entry) {
-    entry = loadImage(src).catch((err) => {
+    const input = isSvgMarkup(src) ? Buffer.from(src) : src;
+    entry = loadImage(input).catch((err) => {
       console.warn(`[mini-frames] image load failed: ${src} (${err.message})`);
       return null;
     });
@@ -484,7 +488,7 @@ export class LayerRenderer {
     const type = style.type || 'rect';
     const origin = layer.transformOrigin || { x: 0.5, y: 0.5 };
     let px, py;
-    if (type === 'rect' || type === 'image') {
+    if (type === 'rect' || type === 'image' || type === 'svg') {
       px = (style.x ?? 0) + (style.w ?? width) * origin.x;
       py = (style.y ?? 0) + (style.h ?? height) * origin.y;
     } else {
@@ -506,7 +510,8 @@ export class LayerRenderer {
       case 'circle': Primitives.drawCircle(ctx, style, bounds); break;
       case 'ellipse': Primitives.drawEllipse(ctx, style, bounds); break;
       case 'text': Primitives.drawText(ctx, style, bounds); break;
-      case 'image': await Primitives.drawImage(ctx, style); break;
+      case 'image':
+      case 'svg': await Primitives.drawImage(ctx, style); break;
       case 'video': await Primitives.drawVideo(ctx, style, layer, t); break;
       case 'path': Primitives.drawPath(ctx, style, bounds); break;
     }
