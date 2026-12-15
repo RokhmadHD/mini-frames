@@ -28,6 +28,9 @@ export const Easing = {
     return n1 * (t -= 2.625 / d1) * t + 0.984375;
   },
   spring: (t, stiffness = 100, damping = 10) => {
+    // Pin the endpoints so an under-damped spring still lands exactly on 1.
+    if (t <= 0) return 0;
+    if (t >= 1) return 1;
     const w = Math.sqrt(stiffness), c = damping / (2 * Math.sqrt(stiffness));
     if (c < 1) {
       const d = w * Math.sqrt(1 - c * c);
@@ -48,6 +51,71 @@ export class Keyframe {
 
 /** Short alias: kf(time, value, easing) */
 export const kf = (time, value, easing = 'linear') => new Keyframe(time, value, easing);
+
+/** Parse '#rgb' | '#rrggbb' | '#rrggbbaa' | 'rgb()' | 'rgba()' → {r,g,b,a} | null */
+export function parseColor(value) {
+  if (typeof value !== 'string') return null;
+  const s = value.trim().toLowerCase();
+  if (s[0] === '#') {
+    const hex = s.slice(1);
+    if (![3, 4, 6, 8].includes(hex.length) || /[^0-9a-f]/.test(hex)) return null;
+    const d = hex.length <= 4
+      ? hex.split('').map((ch) => parseInt(ch + ch, 16))
+      : hex.match(/../g).map((h) => parseInt(h, 16));
+    return { r: d[0], g: d[1], b: d[2], a: d.length > 3 ? d[3] / 255 : 1 };
+  }
+  const m = s.match(/^rgba?\(([^)]+)\)$/);
+  if (!m) return null;
+  const parts = m[1].split(/[,\s/]+/).filter(Boolean).map(Number);
+  if (parts.length < 3 || parts.some(Number.isNaN)) return null;
+  return { r: parts[0], g: parts[1], b: parts[2], a: parts.length > 3 ? parts[3] : 1 };
+}
+
+const clamp255 = (v) => Math.max(0, Math.min(255, Math.round(v)));
+
+function formatColor(c) {
+  const a = c.a ?? 1;
+  if (a >= 1) return `#${[c.r, c.g, c.b].map((v) => clamp255(v).toString(16).padStart(2, '0')).join('')}`;
+  return `rgba(${clamp255(c.r)},${clamp255(c.g)},${clamp255(c.b)},${Math.round(a * 1000) / 1000})`;
+}
+
+/** Blend two colors (strings or {r,g,b,a}); unparseable input snaps. */
+function lerpColor(a, b, t) {
+  const ca = a && typeof a === 'object' ? a : parseColor(a);
+  const cb = b && typeof b === 'object' ? b : parseColor(b);
+  if (!ca || !cb) return t < 0.5 ? a : b;
+  const aa = ca.a ?? 1, ba = cb.a ?? 1;
+  return formatColor({
+    r: ca.r + (cb.r - ca.r) * t,
+    g: ca.g + (cb.g - ca.g) * t,
+    b: ca.b + (cb.b - ca.b) * t,
+    a: aa + (ba - aa) * t,
+  });
+}
+
+const RADIAL_DEFAULTS = { cx: 0.5, cy: 0.5, r0: 0, r1: 0.5 };
+
+/** Interpolate two gradient descriptors; different stop counts snap. */
+function lerpGradient(g0, g1, t) {
+  const s0 = g0.stops || [], s1 = g1.stops || [];
+  const out = { ...g0 };
+  if (s0.length !== s1.length) return t < 0.5 ? g0 : g1;
+  out.stops = s0.map(([o0, c0], i) => {
+    const [o1, c1] = s1[i];
+    return [o0 + (o1 - o0) * t, lerpColor(c0, c1, t)];
+  });
+  if (g0.kind === 'linear') {
+    const a0 = g0.angle ?? 0, a1 = g1.angle ?? 0;
+    out.angle = a0 + (a1 - a0) * t;
+  } else if (g0.kind === 'radial') {
+    for (const k of Object.keys(RADIAL_DEFAULTS)) {
+      const a = g0[k] ?? RADIAL_DEFAULTS[k];
+      const b = g1[k] ?? RADIAL_DEFAULTS[k];
+      out[k] = a + (b - a) * t;
+    }
+  }
+  return out;
+}
 
 /** Property track with keyframes or a procedural expression */
 export class Track {
@@ -73,7 +141,11 @@ export class Track {
       const k1 = this.keyframes[i + 1];
       if (t >= k0.time && t <= k1.time) {
         const localT = (t - k0.time) / (k1.time - k0.time);
-        const easingFn = typeof k0.easing === 'function' ? k0.easing : Easing[k0.easing] || Easing.linear;
+        // Easing belongs to the keyframe a segment moves *into* (`kf(0.4, 1,
+        // 'easeOutExpo')`), so read k1 first and fall back to k0 for older files
+        // that eased on the starting keyframe.
+        const easingSpec = k1.easing && k1.easing !== 'linear' ? k1.easing : k0.easing;
+        const easingFn = typeof easingSpec === 'function' ? easingSpec : Easing[easingSpec] || Easing.linear;
         const easedT = easingFn(localT);
         return this.interpolate(k0.value, k1.value, easedT);
       }
@@ -86,7 +158,11 @@ export class Track {
     if (typeof v0 === 'number' && typeof v1 === 'number') {
       return v0 + (v1 - v0) * t;
     }
-    // Gradient descriptors / non-interpolatable objects snap
+    // Gradient descriptors: interpolate stops + angle/geometry when compatible
+    if (v0 && v1 && typeof v0 === 'object' && typeof v1 === 'object' && v0.kind && v0.kind === v1.kind) {
+      return lerpGradient(v0, v1, t);
+    }
+    // Other non-interpolatable objects snap
     if (v0 && v1 && typeof v0 === 'object' && (v0.kind || v1.kind)) {
       return t < 0.5 ? v0 : v1;
     }
@@ -110,7 +186,13 @@ export class Track {
     if (Array.isArray(v0) && Array.isArray(v1)) {
       return v0.map((_, i) => v0[i] + (v1[i] - v0[i]) * t);
     }
-    // String (no interpolation, snap)
+    // CSS color strings blend when both sides parse
+    if (typeof v0 === 'string' && typeof v1 === 'string') {
+      const c0 = parseColor(v0);
+      const c1 = parseColor(v1);
+      if (c0 && c1) return lerpColor(v0, v1, t);
+    }
+    // Any other string (type, font, text, align…) snaps
     return t < 0.5 ? v0 : v1;
   }
 }

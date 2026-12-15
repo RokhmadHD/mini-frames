@@ -1,7 +1,7 @@
 // Public API for using mini-frames as a library:
 //   import { Composition, kf, scene, renderComposition } from 'mini-frames';
 export {
-  Composition, Layer, Group, Track, Keyframe, Camera, Easing, kf, videoLayer,
+  Composition, Layer, Group, Track, Keyframe, Camera, Easing, kf, videoLayer, parseColor,
 } from './types.js';
 
 export {

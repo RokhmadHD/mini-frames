@@ -164,6 +164,8 @@ const n = counter(0, 2026, { round: 1 });                     // returns (t)=>nu
 - `riseIn(layers, { distance = 80, each = 0.04, duration = 0.25, easing = 'easeOutBack', from })` — slide-up entrance that reads each layer's current `y` as the resting position. Safe for `splitText` parts.
 - `rand(seed)` → deterministic number in `[0, 1)`; `noise(seed)` → function of `t` for smooth motion (`noise(seed)(t)`). `wiggle(freq, amp, {seed})` wraps noise for jitter.
 - `loop('pingpong' | 'loop')`, `mix(a, b, t)`.
+- Easing belongs to the keyframe the motion arrives at: `[kf(0, 0), kf(0.4, 1, 'easeOutExpo')]`. Writing easing on the first keyframe also works (legacy), but pick one style per track.
+- Gradients animate: give both keyframes the same stop count and the engine blends colors/offsets and the angle (linear) or centre/radius (radial).
 - Numeric mistakes are contained: a layer whose computed style contains `NaN`/`Infinity` is skipped with a one-time warning rather than aborting the render.
 
 ## TEXT SPLITTING (per word / per letter)

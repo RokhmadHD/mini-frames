@@ -116,8 +116,9 @@ comp.addLayer(demo);
 - **Fonts**: generic families (`system-ui`, `sans-serif`, `ui-monospace`, `serif`, `Arial`, …) are aliased to installed fonts at startup (`src/core/fonts.js`)
 - **Images**: `objectFit: 'fill' | 'cover' | 'contain'`, `radius` (rounded clip), decoded once and cached across frames
 - **Video**: `comp.addVideo('clip.mp4', { w, h, trim, speed, start, end, objectFit, radius })` or nested `video('clip.mp4', …)` — frames extracted once with ffmpeg into the OS temp dir, then drawn like an image layer
-- **Easing**: 20+ (quad/cubic/quart/expo/back/bounce/spring)
-- **Gradients**: `linearGradient(stops, angle)`, `radialGradient(stops, {cx,cy,r0,r1})`
+- **Easing**: 20+ (quad/cubic/quart/expo/back/bounce/spring) — the easing named on a keyframe shapes the segment that *arrives* at it: `kf(0, 0), kf(0.4, 1, 'easeOutExpo')`
+- **Gradients**: `linearGradient(stops, angle)`, `radialGradient(stops, {cx,cy,r0,r1})`; animating between two gradients blends stop colors/offsets plus angle or centre/radius (equal stop counts; otherwise it snaps)
+- **Color blending**: hex/rgb strings and `{r,g,b,a}` both interpolate in any track (`fill`, `stroke`, `shadow.color`)
 - **Shadow & dash**: `shadow:{blur,color,x,y}`, `dash:[...]` / `dash:{pattern,offset}`
 - **Expressions**: `addExpr(prop, expr(t => ...))`, `wiggle`, `counter`, `loop`, `noise`, `rand`
 - **Random**: `rand(seed)` → deterministic number in `[0, 1)`; `noise(seed)` → function of `t` (`noise(seed)(t)`). Using `noise(seed)` as a number coerces to `rand(seed)` instead of `NaN`
@@ -127,6 +128,7 @@ comp.addLayer(demo);
 - **Masks**: `layer.mask = { layer, mode }`
 - **Effects**: `blur`, `brightness`, `contrast`, `saturate`, `hueRotate`, plus whole-frame `comp.addEffect('vignette' | 'grain', …)` after the layers
 - **Audio**: `comp.addAudio('voice.wav', { offset, volume })` muxed with ffmpeg
+- **Tested**: `npm test` runs `node --test` over interpolation, easing, gradients, helpers, presets and the NaN guard
 - **Resume**: `--resume` caches frames in `<out>/frames` (with a manifest of size/fps/duration/source mtime), so a crashed or interrupted render continues where it stopped; changing the composition invalidates the cache automatically
 - **Worker-safe values**: layers whose computed style contains `NaN`/`Infinity` (usually a broken expression) are skipped with a one-time warning instead of crashing Skia
 - **Workers**: frame-range parallel rendering

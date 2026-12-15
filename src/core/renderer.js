@@ -53,11 +53,16 @@ export async function drawFrame(ctx, comp, t) {
   }
 }
 
-/** Render a single frame to PNG file. */
+/**
+ * Render a single frame. Writes a PNG when `outPath` is given, otherwise returns
+ * a Buffer (`await renderStill(comp, t)`).
+ */
 export async function renderStill(comp, t, outPath) {
   const canvas = createCanvas(comp.width, comp.height);
   await drawFrame(canvas.getContext('2d'), comp, t);
-  await fs.writeFile(outPath, canvas.toBuffer('image/png'));
+  const png = canvas.toBuffer('image/png');
+  if (!outPath) return png;
+  await fs.writeFile(outPath, png);
   return outPath;
 }
 

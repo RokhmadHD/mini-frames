@@ -50,8 +50,11 @@ export function counter(from = 0, to = 1, options = {}) {
   const { round = null, prefix = '', suffix = '' } = options;
   return (t) => {
     let v = from + (to - from) * t;
-    if (round !== null) v = Math.round(v / round) * round;
-    return typeof from === 'number' && round === null ? v : v;
+    // `round` is the step size (1 = integers, 5 = multiples of 5); 0 also means
+    // integers, which used to divide by zero and render NaN.
+    const step = round === 0 ? 1 : round;
+    if (step) v = Math.round(v / step) * step;
+    return prefix || suffix ? `${prefix}${v}${suffix}` : v;
   };
 }
 
